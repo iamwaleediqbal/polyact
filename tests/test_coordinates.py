@@ -3,7 +3,6 @@ import pytest
 from polyact import CoordinateSpace, FixedGrid, Screen, from_pixels, to_pixels
 from polyact.coordinates import FARA_GRID
 
-
 SCREEN = Screen(1920, 1080)
 
 

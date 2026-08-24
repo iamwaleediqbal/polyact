@@ -34,11 +34,11 @@ from .usage import FREE, Pricing, Usage, extract_usage
 __version__ = "0.1.0"
 
 __all__ = [
+    "FARA_GRID",
+    "FREE",
     "ActionType",
     "AgentRunner",
     "CoordinateSpace",
-    "FARA_GRID",
-    "FREE",
     "FixedGrid",
     "NormalizedAction",
     "OpenRouterClient",
@@ -49,6 +49,7 @@ __all__ = [
     "TransportError",
     "TurnResult",
     "Usage",
+    "__version__",
     "extract_usage",
     "from_pixels",
     "parse_anthropic",
@@ -56,5 +57,4 @@ __all__ = [
     "parse_openai_responses",
     "parse_xml_tool_calls",
     "to_pixels",
-    "__version__",
 ]

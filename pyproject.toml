@@ -33,3 +33,10 @@ asyncio_mode = "auto"
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+# Selected explicitly rather than inheriting ruff's defaults. Ruff changes its
+# default rule set between minor versions, so a config that leans on those
+# defaults turns a green badge red on a repo nobody has touched. E4/E7/E9 plus
+# F is ruff's own long-standing core; I adds import ordering.
+select = ["E4", "E7", "E9", "F", "I"]

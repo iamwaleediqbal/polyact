@@ -47,7 +47,7 @@ class Usage:
         """Input the provider actually processed fresh this call."""
         return max(0, self.input_tokens - self.cache_read_tokens)
 
-    def __add__(self, other: "Usage") -> "Usage":
+    def __add__(self, other: Usage) -> Usage:
         return Usage(
             input_tokens=self.input_tokens + other.input_tokens,
             output_tokens=self.output_tokens + other.output_tokens,
@@ -57,7 +57,7 @@ class Usage:
             calls=self.calls + other.calls,
         )
 
-    def cost(self, pricing: "Pricing") -> float:
+    def cost(self, pricing: Pricing) -> float:
         """Dollar cost for this usage under the given pricing.
 
         Reasoning tokens are not added separately because every provider that
@@ -88,7 +88,7 @@ class Pricing:
         output: float = 0.0,
         cache_read: float = 0.0,
         cache_write: float = 0.0,
-    ) -> "Pricing":
+    ) -> Pricing:
         return cls(input_ / 1e6, output / 1e6, cache_read / 1e6, cache_write / 1e6)
 
 
