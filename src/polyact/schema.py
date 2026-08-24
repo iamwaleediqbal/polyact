@@ -1,0 +1,102 @@
+"""The normalised action schema.
+
+Everything a provider returns collapses into :class:`NormalizedAction`. The
+rule that keeps this honest: **only fields every provider can populate get a
+named slot.** Anything provider-specific goes in ``metadata``.
+
+That rule is not stylistic. A named field that only two of five providers fill
+reads as universal to every consumer downstream, and the two that leave it
+``None`` become silent special cases in code that has no idea a special case
+exists. ``metadata`` is ugly on purpose so that reaching for it is a decision.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any
+
+from .coordinates import CoordinateSpace
+
+
+class ActionType(str, Enum):
+    CLICK = "click"
+    DOUBLE_CLICK = "double_click"
+    RIGHT_CLICK = "right_click"
+    TYPE = "type"
+    KEY = "key"
+    SCROLL = "scroll"
+    DRAG = "drag"
+    MOVE = "move"
+    WAIT = "wait"
+    SCREENSHOT = "screenshot"
+    NAVIGATE = "navigate"
+    FINISH = "finish"
+    UNKNOWN = "unknown"
+
+
+class TerminationReason(str, Enum):
+    COMPLETED = "completed"
+    MAX_TURNS = "max_turns"
+    MAX_TOKENS = "max_tokens"
+    MAX_TURNS_AND_TOKENS = "max_turns_and_tokens"
+    NO_TOOL_CALLS = "no_tool_calls"
+    TRANSPORT_ERROR = "transport_error"
+    MODEL_ERROR = "model_error"
+
+
+@dataclass
+class NormalizedAction:
+    """One action, in screen pixels, whoever produced it."""
+
+    type: ActionType
+    provider: str
+    raw_name: str
+    call_id: str | None = None
+    point: tuple[int, int] | None = None
+    end_point: tuple[int, int] | None = None
+    raw_point: tuple[float, float] | None = None
+    space: CoordinateSpace = CoordinateSpace.PIXEL
+    text: str | None = None
+    keys: tuple[str, ...] = ()
+    scroll: tuple[int, int] | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "type": self.type.value,
+            "provider": self.provider,
+            "raw_name": self.raw_name,
+            "call_id": self.call_id,
+            "point": list(self.point) if self.point else None,
+            "end_point": list(self.end_point) if self.end_point else None,
+            "raw_point": list(self.raw_point) if self.raw_point else None,
+            "space": self.space.value,
+            "text": self.text,
+            "keys": list(self.keys),
+            "scroll": list(self.scroll) if self.scroll else None,
+            "metadata": self.metadata,
+        }
+
+
+@dataclass
+class TurnResult:
+    """One model call: what it said, what it wants to do, what it cost."""
+
+    actions: list[NormalizedAction] = field(default_factory=list)
+    text: str = ""
+    usage: Any = None
+    raw: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def has_actions(self) -> bool:
+        return bool(self.actions)
+
+
+class TransportError(RuntimeError):
+    """The request never reached a model, or the response was not parseable.
+
+    Kept separate from every model-side failure on purpose. A run that died
+    because a proxy returned 502 is not evidence about the model, and folding
+    the two together quietly biases every score you compute afterwards.
+    """

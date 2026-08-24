@@ -1,0 +1,112 @@
+"""The agent loop, with budgets that are reported rather than silently hit.
+
+A run that stops has to say why, and the reason has to distinguish four things
+that look identical from the outside:
+
+* the model said it was finished
+* it ran out of turns
+* it ran out of tokens
+* it stopped emitting actions and started narrating
+
+The last one matters more than it sounds. Weaker checkpoints fall into
+describing what they would do instead of doing it, and without a specific
+termination reason that failure is indistinguishable from a hard task.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+
+from .schema import NormalizedAction, TerminationReason, TransportError, TurnResult
+from .usage import Usage
+
+# Consecutive turns with no action before a run is abandoned. Five is not
+# magic, it is the point past which a model that has started narrating has
+# essentially never recovered in practice.
+MAX_NO_ACTION_STREAK = 5
+
+
+@dataclass
+class RunResult:
+    actions: list[NormalizedAction] = field(default_factory=list)
+    turns: int = 0
+    usage: Usage = field(default_factory=Usage)
+    termination_reason: TerminationReason = TerminationReason.COMPLETED
+    final_text: str = ""
+    error: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        """Whether this run produced evidence about the model at all.
+
+        A transport failure is not a low score, it is an absent one, and the
+        difference has to survive all the way to the report.
+        """
+        return self.termination_reason is not TerminationReason.TRANSPORT_ERROR
+
+
+@dataclass
+class AgentRunner:
+    """Drives one attempt.
+
+    ``step`` is supplied by the caller: given the actions executed so far, it
+    returns the next :class:`TurnResult`. Keeping the model call outside means
+    the loop is testable without a network, which is most of why the tests in
+    this repo run in milliseconds.
+    """
+
+    step: Callable[[list[NormalizedAction]], Awaitable[TurnResult]]
+    execute: Callable[[NormalizedAction], Awaitable[None]] | None = None
+    max_turns: int = 30
+    max_tokens: int | None = None
+
+    async def run(self) -> RunResult:
+        result = RunResult()
+        no_action_streak = 0
+
+        while True:
+            over_turns = result.turns >= self.max_turns
+            over_tokens = (
+                self.max_tokens is not None and result.usage.total_tokens >= self.max_tokens
+            )
+            if over_turns or over_tokens:
+                # Reported together when both are true. Collapsing to whichever
+                # was checked first makes budget tuning guesswork.
+                result.termination_reason = (
+                    TerminationReason.MAX_TURNS_AND_TOKENS
+                    if over_turns and over_tokens
+                    else TerminationReason.MAX_TURNS
+                    if over_turns
+                    else TerminationReason.MAX_TOKENS
+                )
+                return result
+
+            try:
+                turn = await self.step(result.actions)
+            except TransportError as exc:
+                result.termination_reason = TerminationReason.TRANSPORT_ERROR
+                result.error = str(exc)
+                return result
+
+            result.turns += 1
+            if turn.usage:
+                result.usage = result.usage + turn.usage
+            if turn.text:
+                result.final_text = turn.text
+
+            if not turn.has_actions:
+                no_action_streak += 1
+                if no_action_streak >= MAX_NO_ACTION_STREAK:
+                    result.termination_reason = TerminationReason.NO_TOOL_CALLS
+                    return result
+                continue
+
+            no_action_streak = 0
+            for action in turn.actions:
+                result.actions.append(action)
+                if action.type.value == "finish":
+                    result.termination_reason = TerminationReason.COMPLETED
+                    return result
+                if self.execute is not None:
+                    await self.execute(action)
