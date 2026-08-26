@@ -247,6 +247,20 @@ def test_xml_accepts_every_spelling_of_a_point():
         assert action.point == CENTRE, args
 
 
+def test_a_point_missing_its_y_is_not_an_exception():
+    # `x` with no `y` anywhere used to reach `to_pixels` as `(500, None)` and
+    # raise a TypeError out of the parser, which the harness would then log as
+    # infrastructure and drop from the model's score. It is a malformed call:
+    # data about the model, graded as such.
+    #
+    # `y` alone never crashed, and that asymmetry was the tell.
+    for args in ('{"x": 500}', '{"y": 500}'):
+        text = f'<tool_call>{{"name": "click", "arguments": {args}}}</tool_call>'
+        (action,) = parse_xml_tool_calls(text, SCREEN)
+        assert action.type is ActionType.CLICK, args
+        assert action.point is None, args
+
+
 def test_fixed_grid_checkpoint_lands_on_the_same_pixel():
     # Fara answers in its own 1428x896 canvas whatever screenshot it was sent.
     # Its centre is (714, 448), which must resolve to the real screen centre.

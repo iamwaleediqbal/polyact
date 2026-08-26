@@ -100,6 +100,29 @@ async def test_a_genuine_failure_is_still_a_score():
     assert result.ok is True
 
 
+async def test_a_driver_failure_keeps_the_trace():
+    # An exception out of `execute` used to escape `run` entirely: no
+    # RunResult, so no termination reason, no usage total and no partial action
+    # list. The caller lost the whole trace over one failed click.
+    #
+    # It is also kept apart from TRANSPORT_ERROR on purpose. The provider
+    # answered; the browser refused. Those point at different things to go and
+    # fix, and only one of them means the attempt leaves the denominator —
+    # which is why `ok` is True here and False there.
+    async def step(_):
+        return turn([action(point=(7, 7))])
+
+    async def execute(_):
+        raise RuntimeError("element not visible")
+
+    result = await AgentRunner(step=step, execute=execute).run()
+    assert result.termination_reason is TerminationReason.ENVIRONMENT_ERROR
+    assert result.error == "RuntimeError: element not visible"
+    assert result.ok is True
+    assert [a.point for a in result.actions] == [(7, 7)]
+    assert result.turns == 1
+
+
 async def test_executed_actions_reach_the_environment_in_order():
     executed = []
     script = [turn([action(point=(1, 1))]), turn([action(point=(2, 2))]),

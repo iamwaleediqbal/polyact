@@ -4,10 +4,16 @@ Everything a provider returns collapses into :class:`NormalizedAction`. The
 rule that keeps this honest: **only fields every provider can populate get a
 named slot.** Anything provider-specific goes in ``metadata``.
 
-That rule is not stylistic. A named field that only two of five providers fill
+That rule is not stylistic. A named field that only two of four providers fill
 reads as universal to every consumer downstream, and the two that leave it
 ``None`` become silent special cases in code that has no idea a special case
 exists. ``metadata`` is ugly on purpose so that reaching for it is a decision.
+
+Two fields are provider-optional and say so here rather than pretending
+otherwise: ``call_id``, which only the providers that issue one can fill —
+Gemini and the XML checkpoints do not — and ``end_point``, which is meaningful
+only for a drag. Both are typed ``| None`` and a consumer must treat them that
+way; the rule above is what keeps that list at two.
 """
 
 from __future__ import annotations

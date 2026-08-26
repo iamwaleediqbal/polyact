@@ -14,7 +14,7 @@ bug that makes ``scroll_document`` scroll by a fraction of a pixel.
 
 from __future__ import annotations
 
-from ..coordinates import CoordinateSpace, Screen, to_pixels
+from ..coordinates import CoordinateSpace, Screen, as_number, as_point, to_pixels
 from ..schema import ActionType, NormalizedAction
 
 _TYPES = {
@@ -31,7 +31,11 @@ _TYPES = {
     "open_web_browser": ActionType.NAVIGATE,
 }
 
-# Only these carry 0-1000 values. Everything else is a plain argument.
+# Gemini's convention is that a function taking a point is named `*_at`, and
+# line 89 reads that convention directly so a new one arrives handled. This set
+# is the exceptions to it — `drag_and_drop` today — plus the `_at` names spelled
+# out, because a reader should be able to see the whole list without knowing
+# the rule. Everything not here and not `*_at` takes plain arguments.
 NORMALIZED_COORDINATE_ACTIONS = {
     "click_at",
     "double_click_at",
@@ -57,13 +61,14 @@ def _consumed(has_point: bool, has_end: bool) -> frozenset[str]:
 
 def _pair(args: dict, first: str, second: str) -> tuple[float, float] | None:
     """Both coordinates, or neither. Never one of them and a KeyError."""
-    a, b = args.get(first), args.get(second)
-    if a is None or b is None:
-        return None
-    try:
-        return float(a), float(b)
-    except (TypeError, ValueError):
-        return None
+    # A single field carrying the whole pair — a model reaching for another
+    # provider's format — is understood rather than dropped.
+    whole = as_point(args.get(first))
+    if whole:
+        return whole
+
+    a, b = as_number(args.get(first)), as_number(args.get(second))
+    return (a, b) if a is not None and b is not None else None
 
 
 def parse_gemini(payload: dict, screen: Screen) -> list[NormalizedAction]:

@@ -14,19 +14,27 @@ from polyact import Screen, parse_anthropic, parse_gemini
 
 screen = Screen(1920, 1080)
 
-parse_anthropic(anthropic_response, screen)[0].point   # (960, 540)
-parse_gemini(gemini_response, screen)[0].point         # (960, 540)
+anthropic = {"content": [{"type": "tool_use", "id": "t1", "name": "computer",
+                          "input": {"action": "left_click", "coordinate": [960, 540]}}]}
+gemini = {"candidates": [{"content": {"parts": [{"functionCall": {
+             "name": "click_at", "args": {"x": 500, "y": 500}}}]}}]}
+
+parse_anthropic(anthropic, screen)[0].point   # (960, 540)
+parse_gemini(gemini, screen)[0].point         # (960, 540)
 ```
 
-Those two responses did not contain the same numbers. Anthropic sent
+Those two responses do not contain the same numbers. Anthropic sent
 `coordinate: [960, 540]`. Gemini sent `{"x": 500, "y": 500}`. Both mean the
 middle of the screen and only one of them says so.
+
+Copy that block into a file and run it — nothing above needs a key, an account
+or a network connection.
 
 ---
 
 ## Why this exists
 
-I spent two years building the evaluation platform that runs model batches
+I spent three years building the evaluation platform that runs model batches
 against browser and desktop environments. The single largest source of quiet,
 score-corrupting bugs was not prompting or grading. It was that every provider
 disagrees about what its own output means, and the disagreements do not raise.
@@ -139,6 +147,7 @@ So the rules ship as test vectors:
 ```
 conformance/coordinates.json     the spec — spaces, provider declarations, cases
 conformance/generate.py          regenerates it from this library
+conformance/README.md            how to consume the vectors from another language
 tests/test_conformance.py        this library asserting against it
 ```
 
@@ -169,9 +178,16 @@ That is the whole setup. There is no key to configure and no account to
 create, because the parsing and accounting this library does never calls a
 model. The tests run offline in well under a second.
 
-`OpenRouterClient` is the one part that does reach the network. It reads
-`OPENROUTER_API_KEY` from the environment when you use it, and nothing else in
-the package touches it.
+`OpenRouterClient` is the one part that does reach the network, and it is the
+only thing in the package that needs a dependency:
+
+```bash
+pip install "polyact[http]"
+```
+
+Without that extra, importing it raises an error naming the extra rather than a
+bare `No module named 'httpx'`. It reads `OPENROUTER_API_KEY` from the
+environment when you use it, and nothing else in the package touches it.
 
 Once published:
 
@@ -249,7 +265,7 @@ Collapsing them makes budget tuning guesswork.
 pytest -q
 ```
 
-63 tests, no network. The model call is injected into `AgentRunner` rather than
+71 tests, no network. The model call is injected into `AgentRunner` rather than
 made inside it, which is most of why the suite runs in milliseconds and why the
 budget and termination logic is testable at all.
 
@@ -261,7 +277,9 @@ happy path:
 * `test_normalized_far_edge_stays_inside_the_screen`
 * `test_truncated_xml_block_is_a_model_failure_not_an_exception`
 * `test_transport_error_is_not_a_score`
+* `test_a_driver_failure_keeps_the_trace`
 * `test_a_cache_write_is_billed_once_not_twice`
+* `test_a_point_missing_its_y_is_not_an_exception`
 * `test_every_published_vector_still_holds`
 
 ## What this is not

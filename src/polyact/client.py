@@ -22,9 +22,6 @@ from .schema import TransportError
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-# Retried because they are worth retrying. 429 is included because OpenRouter's
-# free pool throttles under load rather than failing outright, and a run
-# abandoned on a transient 429 is a wasted attempt, not a model signal.
 FREE_ONLY = {"prompt": 0, "completion": 0, "request": 0, "image": 0}
 """A price ceiling of zero: the provider refuses rather than charges.
 
@@ -33,6 +30,9 @@ spending is a check somebody wrote and could get wrong; this one is enforced on
 the other side of the network by the party doing the billing.
 """
 
+# Retried because they are worth retrying. 429 is included because OpenRouter's
+# free pool throttles under load rather than failing outright, and a run
+# abandoned on a transient 429 is a wasted attempt, not a model signal.
 RETRY_STATUS = {408, 409, 429, 500, 502, 503, 504}
 
 

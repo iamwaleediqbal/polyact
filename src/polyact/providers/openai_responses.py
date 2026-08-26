@@ -13,7 +13,7 @@ turn or the API rejects the request, so it is carried, not dropped.
 
 from __future__ import annotations
 
-from ..coordinates import CoordinateSpace, Screen, to_pixels
+from ..coordinates import CoordinateSpace, Screen, as_number, as_point, to_pixels
 from ..schema import ActionType, NormalizedAction
 
 _TYPES = {
@@ -29,6 +29,12 @@ _TYPES = {
 }
 
 
+def _named(source: dict, first: str, second: str) -> tuple[float, float] | None:
+    """Both coordinates, or neither."""
+    a, b = as_number(source.get(first)), as_number(source.get(second))
+    return (a, b) if a is not None and b is not None else None
+
+
 def parse_openai_responses(payload: dict, screen: Screen) -> list[NormalizedAction]:
     actions: list[NormalizedAction] = []
     for item in payload.get("output", []):
@@ -39,19 +45,23 @@ def parse_openai_responses(payload: dict, screen: Screen) -> list[NormalizedActi
         kind = _TYPES.get(name, ActionType.UNKNOWN)
 
         point = None
-        raw_point = None
-        if action.get("x") is not None and action.get("y") is not None:
-            raw_point = (float(action["x"]), float(action["y"]))
+        # Named x and y, or a single field carrying the pair. `float(...)` on a
+        # raw field raised ValueError the moment a model sent a string; a
+        # provider parser that throws turns a model's formatting slip into an
+        # exception the harness reports as infrastructure.
+        raw_point = as_point(action.get("x")) or _named(action, "x", "y")
+        if raw_point:
             point = to_pixels(raw_point, CoordinateSpace.PIXEL, screen)
 
         end_point = None
         path = action.get("path") or []
         if kind is ActionType.DRAG and len(path) >= 2:
-            raw_point = (float(path[0]["x"]), float(path[0]["y"]))
-            point = to_pixels(raw_point, CoordinateSpace.PIXEL, screen)
-            end_point = to_pixels(
-                (float(path[-1]["x"]), float(path[-1]["y"])), CoordinateSpace.PIXEL, screen
-            )
+            start = _named(path[0], "x", "y")
+            finish = _named(path[-1], "x", "y")
+            if start and finish:
+                raw_point = start
+                point = to_pixels(start, CoordinateSpace.PIXEL, screen)
+                end_point = to_pixels(finish, CoordinateSpace.PIXEL, screen)
 
         metadata = {}
         if action.get("button"):

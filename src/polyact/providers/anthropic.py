@@ -12,7 +12,7 @@ sending an id the API did not issue returns a 400, so it is carried through.
 
 from __future__ import annotations
 
-from ..coordinates import CoordinateSpace, Screen, to_pixels
+from ..coordinates import CoordinateSpace, Screen, as_point, to_pixels
 from ..schema import ActionType, NormalizedAction
 
 _TYPES = {
@@ -39,21 +39,23 @@ def parse_anthropic(payload: dict, screen: Screen) -> list[NormalizedAction]:
         kind = _TYPES.get(name, ActionType.UNKNOWN)
 
         point = raw_point = None
+        # Normally `[412, 233]`. Read through as_point so a model that spelled
+        # its own format wrong — a string, a tuple — is still understood.
         coordinate = data.get("coordinate")
-        if coordinate:
-            raw_point = (float(coordinate[0]), float(coordinate[1]))
+        raw_point = as_point(coordinate)
+        if raw_point:
             point = to_pixels(raw_point, CoordinateSpace.PIXEL, screen)
 
         end_point = None
         if data.get("start_coordinate") and coordinate:
             # left_click_drag reverses the sense: start_coordinate is the
             # origin and coordinate is the destination.
-            start = data["start_coordinate"]
-            raw_point = (float(start[0]), float(start[1]))
-            point = to_pixels(raw_point, CoordinateSpace.PIXEL, screen)
-            end_point = to_pixels(
-                (float(coordinate[0]), float(coordinate[1])), CoordinateSpace.PIXEL, screen
-            )
+            start = as_point(data["start_coordinate"])
+            finish = as_point(coordinate)
+            if start and finish:
+                raw_point = start
+                point = to_pixels(start, CoordinateSpace.PIXEL, screen)
+                end_point = to_pixels(finish, CoordinateSpace.PIXEL, screen)
 
         keys: tuple[str, ...] = ()
         if kind is ActionType.KEY and data.get("text"):

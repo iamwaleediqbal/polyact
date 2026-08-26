@@ -11,6 +11,8 @@ from .coordinates import (
     CoordinateSpace,
     FixedGrid,
     Screen,
+    as_number,
+    as_point,
     from_pixels,
     to_pixels,
 )
@@ -28,7 +30,7 @@ from .schema import (
     TransportError,
     TurnResult,
 )
-from .usage import FREE, Pricing, Usage, extract_usage
+from .usage import Pricing, Usage, extract_usage
 
 __version__ = "0.1.0"
 
@@ -43,29 +45,31 @@ def __getattr__(name: str):
     of the library — could not import it without installing an HTTP stack it
     would never call.
 
-    ``from polyact import OpenRouterClient`` still works and still raises a
-    clear ImportError if the extra is missing.
+    ``from polyact import OpenRouterClient`` still works, and names the extra
+    when it cannot: a bare ``No module named 'httpx'`` tells a reader nothing
+    about which package they are missing or how to get it.
     """
-    if name == "OpenRouterClient":
-        from .client import OpenRouterClient
-
-        return OpenRouterClient
-    if name == "FREE_ONLY":
-        from .client import FREE_ONLY
-
-        return FREE_ONLY
+    if name in ("OpenRouterClient", "FREE_ONLY"):
+        try:
+            from . import client
+        except ImportError as exc:  # pragma: no cover - depends on the install
+            raise ImportError(
+                f"polyact.{name} needs httpx: pip install 'polyact[http]'"
+            ) from exc
+        return getattr(client, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
+# `OpenRouterClient` and `FREE_ONLY` are deliberately absent. They are real
+# attributes, reachable by name, but listing them here would make
+# `from polyact import *` resolve both through `__getattr__` and import httpx —
+# undoing the whole point of the lazy import above.
 __all__ = [
     "FARA_GRID",
-    "FREE",
-    "FREE_ONLY",
     "ActionType",
     "AgentRunner",
     "CoordinateSpace",
     "FixedGrid",
     "NormalizedAction",
-    "OpenRouterClient",
     "Pricing",
     "RunResult",
     "Screen",
@@ -74,6 +78,8 @@ __all__ = [
     "TurnResult",
     "Usage",
     "__version__",
+    "as_number",
+    "as_point",
     "extract_usage",
     "from_pixels",
     "parse_anthropic",

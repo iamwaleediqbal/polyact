@@ -1,16 +1,20 @@
 """The agent loop, with budgets that are reported rather than silently hit.
 
-A run that stops has to say why, and the reason has to distinguish four things
-that look identical from the outside:
+A run that stops has to say why, and the reason has to distinguish every way a
+run can end, because from the outside they all look like "it stopped". The full
+set is :class:`TerminationReason`:
 
 * the model said it was finished
-* it ran out of turns
-* it ran out of tokens
+* it ran out of turns, or out of tokens, or out of both at once
 * it stopped emitting actions and started narrating
+* the provider failed — no evidence about the model at all
+* the environment failed — the browser or desktop refused, not the model
 
-The last one matters more than it sounds. Weaker checkpoints fall into
+The narration case matters more than it sounds. Weaker checkpoints fall into
 describing what they would do instead of doing it, and without a specific
-termination reason that failure is indistinguishable from a hard task.
+termination reason that failure is indistinguishable from a hard task. The last
+two are kept apart because they point at different things to go and fix, and
+only one of them means the attempt should leave the denominator.
 """
 
 from __future__ import annotations
@@ -18,7 +22,13 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from .schema import NormalizedAction, TerminationReason, TransportError, TurnResult
+from .schema import (
+    ActionType,
+    NormalizedAction,
+    TerminationReason,
+    TransportError,
+    TurnResult,
+)
 from .usage import Usage
 
 # Consecutive turns with no action before a run is abandoned. Five is not
@@ -43,7 +53,9 @@ class RunResult:
         A transport failure is not a low score, it is an absent one, and the
         difference has to survive all the way to the report.
         """
-        return self.termination_reason is not TerminationReason.TRANSPORT_ERROR
+        # `!=`, not `is not`: these are str-enum members, and the reason
+        # `coordinates.CoordinateSpace` gives for the same rule applies here.
+        return self.termination_reason != TerminationReason.TRANSPORT_ERROR
 
 
 @dataclass
@@ -105,7 +117,7 @@ class AgentRunner:
             no_action_streak = 0
             for action in turn.actions:
                 result.actions.append(action)
-                if action.type.value == "finish":
+                if action.type == ActionType.FINISH:
                     result.termination_reason = TerminationReason.COMPLETED
                     return result
                 if self.execute is not None:

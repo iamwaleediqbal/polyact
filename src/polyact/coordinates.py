@@ -19,6 +19,7 @@ screen pixels.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import Enum
 
@@ -78,6 +79,72 @@ class FixedGrid:
 
 # Fara-7B always answers in this canvas. 1428/28 = 51 patches, 896/28 = 32 patches.
 FARA_GRID = FixedGrid(width=1428, height=896, patch=28)
+
+
+_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+def as_number(value: object) -> float | None:
+    """One number, from whatever a provider put in a numeric field.
+
+    Accepts a number, or a string holding exactly one. A string holding two is
+    not a number and is refused here — :func:`as_point` is where a pair belongs.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        found = _NUMBER.findall(value)
+        return float(found[0]) if len(found) == 1 else None
+    return None
+
+
+def as_point(value: object) -> tuple[float, float] | None:
+    """A point, from whatever a provider put in a coordinate field.
+
+    This is the library's whole argument applied to one field. Providers do not
+    agree on how to spell a point and their disagreements do not raise — a model
+    trained to emit ``coordinate: [412, 233]``, handed a schema asking for named
+    ``x`` and ``y``, will reach for its own format and produce ``"349, 85"`` in a
+    single field. That happened in a real evaluation run: the harness refused it,
+    replied that it needed x and y, and the model — which could see that it had
+    sent x — re-sent the identical call until its turn budget ran out.
+
+    Refusing was the wrong instinct. The field is a coordinate field; a
+    coordinate field carrying exactly two numbers has one reading, and declining
+    to take it scores a model down for a formatting slip nobody would misread.
+
+    What is still refused is genuine ambiguity, because guessing there would be
+    the library inventing an intent instead of normalising an expressed one:
+
+        [412, 233]      -> (412.0, 233.0)
+        (412, 233)      -> (412.0, 233.0)
+        "412, 233"      -> (412.0, 233.0)
+        "(412, 233)"    -> (412.0, 233.0)
+        "412 233"       -> (412.0, 233.0)
+        "x=412, y=233"  -> (412.0, 233.0)
+        412             -> None   a scalar is not a pair
+        "412"           -> None   one number is not a pair
+        "1, 2, 3"       -> None   which two?
+        []              -> None
+
+    Callers that normalise a value should record that they did. A trace showing
+    what the model sent and what it was read as stays checkable; one that
+    silently rewrites the model's output does not.
+    """
+    if isinstance(value, (list, tuple)):
+        if len(value) != 2:
+            return None
+        first, second = as_number(value[0]), as_number(value[1])
+        return (first, second) if first is not None and second is not None else None
+
+    if isinstance(value, str):
+        found = _NUMBER.findall(value)
+        if len(found) == 2:
+            return float(found[0]), float(found[1])
+
+    return None
 
 
 def to_pixels(

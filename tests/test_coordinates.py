@@ -1,7 +1,7 @@
 import pytest
 
 from polyact import CoordinateSpace, FixedGrid, Screen, from_pixels, to_pixels
-from polyact.coordinates import FARA_GRID
+from polyact.coordinates import FARA_GRID, as_number, as_point
 
 SCREEN = Screen(1920, 1080)
 
@@ -69,3 +69,50 @@ def test_round_trip_is_stable_within_one_pixel(point, space, grid):
 def test_screen_must_be_positive():
     with pytest.raises(ValueError):
         Screen(0, 100)
+
+
+def test_a_coordinate_field_carrying_two_numbers_is_a_point():
+    """The library's argument, applied to one field.
+
+    A model trained to emit ``coordinate: [412, 233]`` and handed a schema
+    asking for named x and y will reach for its own format and produce
+    ``"412, 233"`` in a single field. That happened in a real evaluation run:
+    the harness refused it, replied that it needed x and y, and the model —
+    which could see it had sent x — re-sent the identical call until its turn
+    budget ran out and it was scored as a failure.
+
+    Refusing is the wrong instinct. Providers disagree about how to spell a
+    point and their disagreements do not raise; normalising them is the entire
+    reason this library exists.
+    """
+    for value in ([412, 233], (412, 233), "412, 233", "412,233", "(412, 233)",
+                  "412 233", "x=412, y=233", ["412", "233"], " 412 , 233 "):
+        assert as_point(value) == (412.0, 233.0), value
+
+
+def test_ambiguity_is_refused_rather_than_guessed_at():
+    """Where the line sits.
+
+    Normalising an expressed intent is the job. Inventing one is not — and a
+    field with three numbers in it, or one, does not express a point.
+    """
+    for value in (412, "412", "1, 2, 3", "", [], [412], [1, 2, 3], None, {"x": 1}, True):
+        assert as_point(value) is None, value
+
+
+def test_a_single_number_survives_any_spelling():
+    assert as_number(349) == 349.0
+    assert as_number("349") == 349.0
+    assert as_number(" 85.5 ") == 85.5
+    assert as_number(-12) == -12.0
+    # Two numbers is not a number, and True is not 1.
+    assert as_number("349, 85") is None
+    assert as_number(True) is None
+    assert as_number(None) is None
+
+
+def test_negative_and_fractional_coordinates_survive():
+    # A model may aim off-screen; that is the caller's problem to bound, not
+    # the parser's to silently discard.
+    assert as_point("-5, 10") == (-5.0, 10.0)
+    assert as_point([1.5, 2.25]) == (1.5, 2.25)

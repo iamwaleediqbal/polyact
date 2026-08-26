@@ -112,8 +112,6 @@ class Pricing:
         return cls(input_ / 1e6, output / 1e6, cache_read / 1e6, cache_write / 1e6)
 
 
-FREE = Pricing()
-
 
 def extract_usage(payload: dict, provider: str) -> Usage:
     """Pull a :class:`Usage` out of a raw provider response."""

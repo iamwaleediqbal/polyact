@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 
-from ..coordinates import CoordinateSpace, FixedGrid, Screen, to_pixels
+from ..coordinates import CoordinateSpace, FixedGrid, Screen, as_number, as_point, to_pixels
 from ..schema import ActionType, NormalizedAction
 
 # The closing tag is optional, and that is the entire point of this parser.
@@ -82,11 +82,8 @@ def parse_xml_tool_calls(
         args = call.get("arguments") or call.get("args") or {}
         kind = _TYPES.get(name, ActionType.UNKNOWN)
 
-        point = raw_point = None
-        x, y = _xy(args)
-        if x is not None:
-            raw_point = (x, y)
-            point = to_pixels(raw_point, space, screen, grid)
+        raw_point = _xy(args)
+        point = to_pixels(raw_point, space, screen, grid) if raw_point else None
 
         keys = args.get("keys") or args.get("key")
         if isinstance(keys, str):
@@ -133,12 +130,31 @@ _CONSUMED = frozenset(
 )
 
 
-def _xy(args: dict) -> tuple[float | None, float | None]:
-    """Accept every spelling these checkpoints use for a point."""
-    if args.get("x") is not None:
-        return float(args["x"]), float(args.get("y", 0))
+def _xy(args: dict) -> tuple[float, float] | None:
+    """Both coordinates, or neither. Never one of them and a TypeError.
+
+    Accepts every spelling these checkpoints use for a point, including the
+    wrong ones. `as_point` takes a coordinate field carrying two numbers
+    however they are punctuated, because a checkpoint answering
+    `{"x": "412, 233"}` meant the point and everybody can see it. Ambiguity is
+    still refused there rather than guessed at.
+    """
+    named = as_point(args.get("x")) if isinstance(args.get("x"), str) else None
+    if named:
+        return named
+
+    x, y = as_number(args.get("x")), as_number(args.get("y"))
+    if x is not None and y is not None:
+        return x, y
+
     for key in ("coordinate", "coordinates", "point", "start_coordinate"):
-        value = args.get(key)
-        if isinstance(value, (list, tuple)) and len(value) >= 2:
-            return float(value[0]), float(value[1])
-    return None, None
+        pair = as_point(args.get(key))
+        if pair:
+            return pair
+
+    # `x` alone, with no `y` anywhere, is not a point. Returning it as half a
+    # pair used to reach `to_pixels`, which divided `None` and raised a
+    # TypeError out of the parser — a model's malformed call logged as
+    # infrastructure, which is the one thing this library exists to prevent.
+    # The same rule is written out in `gemini._pair`.
+    return None
