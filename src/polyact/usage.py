@@ -44,8 +44,28 @@ class Usage:
 
     @property
     def uncached_input_tokens(self) -> int:
-        """Input the provider actually processed fresh this call."""
+        """Input the provider actually processed fresh this call.
+
+        Cache *writes* are fresh work — the provider read those tokens for the
+        first time and stored them — so they are inside this figure. Only the
+        reads come out. See :attr:`base_rate_input_tokens` for the billing
+        question, which is a different one.
+        """
         return max(0, self.input_tokens - self.cache_read_tokens)
+
+    @property
+    def base_rate_input_tokens(self) -> int:
+        """Input charged at the plain input rate, and at no other rate.
+
+        Both cache columns come out of the headline figure here, because each
+        carries its own line in :meth:`cost`. This is not the same number as
+        :attr:`uncached_input_tokens`, and conflating them was a real bug: cost
+        used the fresh-work figure, which still contains the cache writes, and
+        then added the writes again at the write rate. On a cache-creating turn
+        that over-reported by about 15% — in the module whose entire argument
+        is that this accounting must not quietly lie to you.
+        """
+        return max(0, self.input_tokens - self.cache_read_tokens - self.cache_write_tokens)
 
     def __add__(self, other: Usage) -> Usage:
         return Usage(
@@ -65,7 +85,7 @@ class Usage:
         again is the second most common billing bug after the cache one.
         """
         return (
-            self.uncached_input_tokens * pricing.input_per_token
+            self.base_rate_input_tokens * pricing.input_per_token
             + self.cache_read_tokens * pricing.cache_read_per_token
             + self.cache_write_tokens * pricing.cache_write_per_token
             + self.output_tokens * pricing.output_per_token

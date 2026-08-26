@@ -42,7 +42,10 @@ class TerminationReason(str, Enum):
     MAX_TURNS_AND_TOKENS = "max_turns_and_tokens"
     NO_TOOL_CALLS = "no_tool_calls"
     TRANSPORT_ERROR = "transport_error"
-    MODEL_ERROR = "model_error"
+    # The environment refused, not the model. Kept distinct from
+    # TRANSPORT_ERROR because they point at different things to go and fix: one
+    # is the provider, the other is the browser or desktop being driven.
+    ENVIRONMENT_ERROR = "environment_error"
 
 
 @dataclass

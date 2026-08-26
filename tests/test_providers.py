@@ -205,10 +205,25 @@ def test_truncated_xml_block_is_a_model_failure_not_an_exception():
     # The checkpoint hit its output cap mid-object. This is data about the
     # model. Raising here would have the harness log it as infrastructure and
     # quietly remove the attempt from the model's score.
-    text = '<tool_call>{"name": "click", "arguments": {"x": 500, "y":</tool_call>'
+    #
+    # No closing tag, because that is what truncation looks like: the model
+    # stopped mid-object and never got to emit one. This test used to append
+    # `</tool_call>` to the truncated JSON, which made it assert on a string
+    # the failure it is named for cannot produce — and the real case, with the
+    # tag genuinely absent, matched no blocks at all and returned nothing.
+    text = '<tool_call>{"name": "click", "arguments": {"x": 500, "y":'
     (action,) = parse_xml_tool_calls(text, SCREEN)
     assert action.type is ActionType.UNKNOWN
     assert "parse_error" in action.metadata
+    assert action.metadata["raw_block"].startswith('{"name": "click"')
+
+
+def test_a_closed_block_is_still_parsed_normally():
+    # Making the closing tag optional must not make it meaningless.
+    text = '<tool_call>{"name": "click", "arguments": {"x": 500, "y": 500}}</tool_call>'
+    (action,) = parse_xml_tool_calls(text, SCREEN)
+    assert action.type is ActionType.CLICK
+    assert action.point == CENTRE
 
 
 def test_multiple_blocks_in_one_turn():

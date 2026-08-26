@@ -6,7 +6,6 @@
     actions[0].point  # (412, 233) in real screen pixels, whoever produced it
 """
 
-from .client import OpenRouterClient
 from .coordinates import (
     FARA_GRID,
     CoordinateSpace,
@@ -33,9 +32,34 @@ from .usage import FREE, Pricing, Usage, extract_usage
 
 __version__ = "0.1.0"
 
+
+def __getattr__(name: str):
+    """Import the HTTP client only when somebody asks for it.
+
+    Everything else in this package is pure: parsers, coordinate conversion and
+    token arithmetic, none of which touch the network. Importing the client at
+    module level made ``httpx`` a hard requirement of ``import polyact``, so a
+    harness that only wanted to normalise a response — which is the whole point
+    of the library — could not import it without installing an HTTP stack it
+    would never call.
+
+    ``from polyact import OpenRouterClient`` still works and still raises a
+    clear ImportError if the extra is missing.
+    """
+    if name == "OpenRouterClient":
+        from .client import OpenRouterClient
+
+        return OpenRouterClient
+    if name == "FREE_ONLY":
+        from .client import FREE_ONLY
+
+        return FREE_ONLY
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 __all__ = [
     "FARA_GRID",
     "FREE",
+    "FREE_ONLY",
     "ActionType",
     "AgentRunner",
     "CoordinateSpace",

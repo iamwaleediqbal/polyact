@@ -42,6 +42,30 @@ NORMALIZED_COORDINATE_ACTIONS = {
 }
 
 
+_ALWAYS_CONSUMED = frozenset({"text", "keys", "direction", "scroll_amount"})
+
+
+def _consumed(has_point: bool, has_end: bool) -> frozenset[str]:
+    """Argument names already represented by a typed field on the action."""
+    names = set(_ALWAYS_CONSUMED)
+    if has_point:
+        names |= {"x", "y"}
+    if has_end:
+        names |= {"destination_x", "destination_y"}
+    return frozenset(names)
+
+
+def _pair(args: dict, first: str, second: str) -> tuple[float, float] | None:
+    """Both coordinates, or neither. Never one of them and a KeyError."""
+    a, b = args.get(first), args.get(second)
+    if a is None or b is None:
+        return None
+    try:
+        return float(a), float(b)
+    except (TypeError, ValueError):
+        return None
+
+
 def parse_gemini(payload: dict, screen: Screen) -> list[NormalizedAction]:
     actions: list[NormalizedAction] = []
     for candidate in payload.get("candidates", []):
@@ -52,19 +76,28 @@ def parse_gemini(payload: dict, screen: Screen) -> list[NormalizedAction]:
             name = call.get("name", "")
             args = call.get("args") or {}
             kind = _TYPES.get(name, ActionType.UNKNOWN)
-            normalized = name in NORMALIZED_COORDINATE_ACTIONS
+            # The list, plus Gemini's own naming convention as a fallback.
+            #
+            # A hard-coded allow-list is right until Google adds a function to
+            # it. `triple_click_at` would arrive carrying 0-1000 values like
+            # every one of its siblings, miss the list, and be read as pixels —
+            # every click landing in the top-left corner of the screen, with
+            # nothing raised anywhere. `_at` is the suffix Google puts on
+            # exactly the functions that take a normalised point, so the
+            # convention catches the next one before anyone has to notice.
+            normalized = name in NORMALIZED_COORDINATE_ACTIONS or name.endswith("_at")
             space = (
                 CoordinateSpace.NORMALIZED_1000 if normalized else CoordinateSpace.PIXEL
             )
 
-            point = raw_point = end_point = None
-            if normalized and args.get("x") is not None:
-                raw_point = (float(args["x"]), float(args["y"]))
-                point = to_pixels(raw_point, space, screen)
-            if normalized and args.get("destination_x") is not None:
-                end_point = to_pixels(
-                    (float(args["destination_x"]), float(args["destination_y"])), space, screen
-                )
+            # Both halves of the pair are checked, not just the first. A
+            # half-formed call — `x` present, `y` missing — used to raise
+            # KeyError out of the parser, which is the "a model failure logged
+            # as infrastructure" bug this library exists to prevent.
+            raw_point = _pair(args, "x", "y")
+            end_raw = _pair(args, "destination_x", "destination_y")
+            point = to_pixels(raw_point, space, screen) if raw_point else None
+            end_point = to_pixels(end_raw, space, screen) if end_raw else None
 
             keys: tuple[str, ...] = ()
             if kind is ActionType.KEY:
@@ -86,20 +119,15 @@ def parse_gemini(payload: dict, screen: Screen) -> list[NormalizedAction]:
                     text=args.get("text"),
                     keys=keys,
                     scroll=_scroll(args) if kind is ActionType.SCROLL else None,
+                    # Coordinates are excluded only when they were actually
+                    # turned into a point. A function this parser does not
+                    # recognise used to lose its x and y in both places at
+                    # once — no point, and stripped from metadata as well — so
+                    # the numbers the model sent vanished without a trace.
                     metadata={
                         k: v
                         for k, v in args.items()
-                        if k
-                        not in {
-                            "x",
-                            "y",
-                            "destination_x",
-                            "destination_y",
-                            "text",
-                            "keys",
-                            "direction",
-                            "scroll_amount",
-                        }
+                        if k not in _consumed(raw_point is not None, end_raw is not None)
                     },
                 )
             )

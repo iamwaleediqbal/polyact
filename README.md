@@ -114,14 +114,51 @@ raise on it get the harness to log it as infrastructure, which quietly removes
 the attempt from that model's score and makes weak checkpoints look better than
 they are. `polyact` records it as an `UNKNOWN` action carrying the parse error.
 
+The block-matching pattern therefore treats the closing tag as optional, which
+is not a detail: a pattern that requires `</tool_call>` matches nothing at all
+on a genuinely truncated block, returns an empty list, and the turn reads as
+narration. After a few of those the run terminates as `NO_TOOL_CALLS` — the
+wrong diagnosis, produced by the module whose entire job is getting the
+diagnosis right.
+
 ---
+
+## The rules are published as vectors, not as prose
+
+A second implementation is where a coordinate library finds out whether it is a
+specification or a habit. [agentscore](https://github.com/iamwaleediqbal/agentscore)
+drives a real browser in TypeScript and has to read the same numbers the same
+way — and a comment in that repository saying it "mirrors polyact" would be a
+claim nobody could check, guarding a failure that is silent by construction.
+Read a 0-1000 answer as pixels and every click lands in the top-left quarter of
+the screen; nothing raises, no request fails, and the trace records a model that
+appears unable to see.
+
+So the rules ship as test vectors:
+
+```
+conformance/coordinates.json     the spec — spaces, provider declarations, cases
+conformance/generate.py          regenerates it from this library
+tests/test_conformance.py        this library asserting against it
+```
+
+Each case carries `exact` — the conversion before rounding — separately from
+`pixels`, which is this library's own contract on top of it: round, then clamp
+into the screen. A consumer that keeps sub-pixel positions because it hands them
+to a browser is still conformant as long as it agrees before rounding, and says
+which one it is holding to. The shared thing is the arithmetic; the rounding is
+a local decision.
+
+The file is committed rather than built during the test run. A spec that
+regenerates itself from the implementation it constrains proves only that the
+code equals itself.
 
 ## Setup
 
 Python 3.10 or newer.
 
 ```bash
-git clone git@github.com-personal:iamwaleediqbal/polyact.git
+git clone https://github.com/iamwaleediqbal/polyact.git
 cd polyact
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
@@ -182,7 +219,7 @@ result.usage.total_tokens
 result.ok                   # False only if this attempt produced no evidence
 ```
 
-Four outcomes that look identical from outside and must not be collapsed:
+Five outcomes that look identical from outside and must not be collapsed:
 
 | Reason | Means |
 |---|---|
@@ -190,10 +227,17 @@ Four outcomes that look identical from outside and must not be collapsed:
 | `MAX_TURNS` / `MAX_TOKENS` / `MAX_TURNS_AND_TOKENS` | it ran out of budget |
 | `NO_TOOL_CALLS` | it stopped acting and started narrating |
 | `TRANSPORT_ERROR` | it never reached a model |
+| `ENVIRONMENT_ERROR` | the browser or desktop being driven refused |
 
 `NO_TOOL_CALLS` earns its own value because weaker checkpoints fail by
 describing what they would do instead of doing it, and without a specific
 reason that is indistinguishable from a hard task.
+
+`ENVIRONMENT_ERROR` is separate from `TRANSPORT_ERROR` because they point at
+different things to go and fix: one is the provider, the other is the thing
+being operated. An exception out of `execute` used to escape `run()` entirely,
+so a single failed click cost the caller the whole trace — no termination
+reason, no usage total, and none of the actions that had already succeeded.
 
 Both budgets are checked together, so hitting turns and tokens at once reports
 `MAX_TURNS_AND_TOKENS` rather than whichever check happened to run first.
@@ -205,7 +249,7 @@ Collapsing them makes budget tuning guesswork.
 pytest -q
 ```
 
-55 tests, no network. The model call is injected into `AgentRunner` rather than
+63 tests, no network. The model call is injected into `AgentRunner` rather than
 made inside it, which is most of why the suite runs in milliseconds and why the
 budget and termination logic is testable at all.
 
@@ -217,6 +261,8 @@ happy path:
 * `test_normalized_far_edge_stays_inside_the_screen`
 * `test_truncated_xml_block_is_a_model_failure_not_an_exception`
 * `test_transport_error_is_not_a_score`
+* `test_a_cache_write_is_billed_once_not_twice`
+* `test_every_published_vector_still_holds`
 
 ## What this is not
 

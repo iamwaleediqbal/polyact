@@ -25,6 +25,14 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 # Retried because they are worth retrying. 429 is included because OpenRouter's
 # free pool throttles under load rather than failing outright, and a run
 # abandoned on a transient 429 is a wasted attempt, not a model signal.
+FREE_ONLY = {"prompt": 0, "completion": 0, "request": 0, "image": 0}
+"""A price ceiling of zero: the provider refuses rather than charges.
+
+Not a preference among providers — a refusal. Every other guard against
+spending is a check somebody wrote and could get wrong; this one is enforced on
+the other side of the network by the party doing the billing.
+"""
+
 RETRY_STATUS = {408, 409, 429, 500, 502, 503, 504}
 
 
@@ -64,12 +72,25 @@ class OpenRouterClient:
         temperature: float = 0.0,
         max_tokens: int | None = None,
         client: httpx.AsyncClient | None = None,
+        max_price: dict | None = None,
     ) -> dict:
+        """One completion.
+
+        ``max_price`` is a hard ceiling the *provider* enforces, in dollars per
+        million tokens — pass :data:`FREE_ONLY` to make a request that cannot
+        cost anything. It is worth understanding why that is different from
+        checking a model list: a ceiling is refused rather than billed, so it
+        holds even when the caller's idea of which models are free is out of
+        date, which it eventually always is. A model id ending in ``:free``
+        today can be a paid endpoint next month and nothing announces it.
+        """
         body: dict = {"model": model, "messages": messages, "temperature": temperature}
         if tools:
             body["tools"] = tools
         if max_tokens:
             body["max_tokens"] = max_tokens
+        if max_price is not None:
+            body["provider"] = {"max_price": max_price}
 
         owns_client = client is None
         client = client or httpx.AsyncClient(timeout=self.timeout)

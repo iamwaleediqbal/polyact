@@ -24,6 +24,15 @@ from enum import Enum
 
 
 class CoordinateSpace(str, Enum):
+    """The three spaces a computer-use model answers in.
+
+    A ``str`` enum on purpose: it serialises into a trace as its own name, and
+    callers can pass the plain string. Comparisons below are ``==`` rather than
+    ``is`` for that second reason — ``to_pixels(p, "pixel", screen)`` reads as
+    obviously correct and, under ``is``, silently fell through to "unknown
+    coordinate space".
+    """
+
     PIXEL = "pixel"
     NORMALIZED_1000 = "normalized_1000"
     FIXED_GRID = "fixed_grid"
@@ -86,12 +95,12 @@ def to_pixels(
     """
     x, y = point
 
-    if space is CoordinateSpace.PIXEL:
+    if space == CoordinateSpace.PIXEL:
         px, py = x, y
-    elif space is CoordinateSpace.NORMALIZED_1000:
+    elif space == CoordinateSpace.NORMALIZED_1000:
         px = x / 1000.0 * screen.width
         py = y / 1000.0 * screen.height
-    elif space is CoordinateSpace.FIXED_GRID:
+    elif space == CoordinateSpace.FIXED_GRID:
         if grid is None:
             raise ValueError("FIXED_GRID conversion requires a grid")
         px = x / grid.width * screen.width
@@ -115,11 +124,11 @@ def from_pixels(
     whatever space a given model speaks so that traces stay comparable."""
     x, y = point
 
-    if space is CoordinateSpace.PIXEL:
+    if space == CoordinateSpace.PIXEL:
         return float(x), float(y)
-    if space is CoordinateSpace.NORMALIZED_1000:
+    if space == CoordinateSpace.NORMALIZED_1000:
         return x / screen.width * 1000.0, y / screen.height * 1000.0
-    if space is CoordinateSpace.FIXED_GRID:
+    if space == CoordinateSpace.FIXED_GRID:
         if grid is None:
             raise ValueError("FIXED_GRID conversion requires a grid")
         return x / screen.width * grid.width, y / screen.height * grid.height

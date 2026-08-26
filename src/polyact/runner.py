@@ -109,4 +109,13 @@ class AgentRunner:
                     result.termination_reason = TerminationReason.COMPLETED
                     return result
                 if self.execute is not None:
-                    await self.execute(action)
+                    # Outside the try, an exception from the driver escaped
+                    # `run` entirely: no RunResult, so no termination reason,
+                    # no usage total and no partial action list — the caller
+                    # lost the whole trace over one failed click.
+                    try:
+                        await self.execute(action)
+                    except Exception as exc:  # noqa: BLE001 - any driver failure
+                        result.termination_reason = TerminationReason.ENVIRONMENT_ERROR
+                        result.error = f"{type(exc).__name__}: {exc}"
+                        return result

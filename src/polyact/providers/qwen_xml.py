@@ -23,7 +23,16 @@ import re
 from ..coordinates import CoordinateSpace, FixedGrid, Screen, to_pixels
 from ..schema import ActionType, NormalizedAction
 
-_BLOCK = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.DOTALL)
+# The closing tag is optional, and that is the entire point of this parser.
+#
+# A model that hit its output limit mid-object emits `<tool_call>{"name": ...`
+# and stops. A pattern requiring `</tool_call>` matches nothing, `findall`
+# returns an empty list, and the turn reads as narration — so after a few of
+# them the harness reports "no tool calls", which is the wrong diagnosis for a
+# model that was making one when it ran out of room. Matching to end-of-string
+# lets the JSON decoder fail, which is where the failure is recorded as the
+# model failure it is.
+_BLOCK = re.compile(r"<tool_call>\s*(.*?)\s*(?:</tool_call>|\Z)", re.DOTALL)
 
 _TYPES = {
     "click": ActionType.CLICK,
@@ -93,10 +102,35 @@ def parse_xml_tool_calls(
                 space=space,
                 text=args.get("text") or args.get("content"),
                 keys=tuple(keys or ()),
-                metadata={"block_index": index},
+                # Everything provider-specific goes in metadata — the rule the
+                # schema states and the other three parsers follow. This one
+                # kept only its own bookkeeping, so `button`, `url`, `duration`
+                # and anything else a checkpoint sent were silently dropped.
+                metadata={
+                    "block_index": index,
+                    **{k: v for k, v in args.items() if k not in _CONSUMED},
+                },
             )
         )
     return actions
+
+
+# Argument names this parser has already turned into a typed field. Everything
+# else survives into metadata.
+_CONSUMED = frozenset(
+    {
+        "x",
+        "y",
+        "coordinate",
+        "coordinates",
+        "point",
+        "start_coordinate",
+        "text",
+        "content",
+        "keys",
+        "key",
+    }
+)
 
 
 def _xy(args: dict) -> tuple[float | None, float | None]:

@@ -35,6 +35,33 @@ def test_anthropic_headline_excludes_both_cache_columns():
     assert usage.cache_read_tokens == 8_000
     assert usage.cache_write_tokens == 1_000
     assert usage.uncached_input_tokens == 3_000
+    # Fresh work and base-rate work are different questions. The 1_000 written
+    # to cache were processed fresh, and are billed at the write rate rather
+    # than the input rate, so they belong in one figure and not the other.
+    assert usage.base_rate_input_tokens == 2_000
+
+
+def test_a_cache_write_is_billed_once_not_twice():
+    # The regression. cost() charged the write tokens at the write rate and
+    # then again at the input rate, because the figure it multiplied by the
+    # input rate still contained them.
+    usage = Usage(
+        input_tokens=11_000,
+        output_tokens=500,
+        cache_read_tokens=8_000,
+        cache_write_tokens=1_000,
+    )
+    pricing = Pricing.per_million(input_=3.0, output=15.0, cache_read=0.3, cache_write=3.75)
+    expected = (2_000 * 3.0 + 8_000 * 0.3 + 1_000 * 3.75 + 500 * 15.0) / 1e6
+    assert usage.cost(pricing) == pytest.approx(expected)
+
+
+def test_cache_writes_with_no_write_price_are_not_free():
+    # A pricing table that leaves cache_write at zero must not make the tokens
+    # vanish: they are still input the provider processed.
+    usage = Usage(input_tokens=2_000, cache_write_tokens=1_000)
+    assert usage.cost(Pricing.per_million(input_=3.0)) == pytest.approx(0.001 * 3)
+    assert usage.uncached_input_tokens == 2_000
 
 
 def test_the_two_providers_agree_after_normalisation():
