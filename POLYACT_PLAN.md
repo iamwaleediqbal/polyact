@@ -112,13 +112,12 @@ Goal: read the action from every widely used computer use model correctly, inclu
 2. A post in r/LocalLLaMA about the resized pixel problem with open checkpoints, since that is the one people running UI-TARS and Qwen based models hit.
 3. Link polyact from the agentscore README and the portfolio site.
 4. If you find an open source agent project that converts Gemini or Qwen coordinates wrongly, open one helpful issue or PR that points to the conformance vectors. Only where it genuinely helps.
-5. Add polyact to the Upwork portfolio.
 
 ## Phase 4: after launch
 
 * Answer issues within a day during the first month.
 * A request for a new model becomes a Phase 2 style addition: research note, conformance cases, fixture, parser, release.
-* The README ends with one line saying how to reach Waleed for help adding polyact to an agent. Those requests are paid work.
+* The README ends with one line saying how to reach Waleed for help adding polyact to an agent.
 
 ## Definition of done
 
