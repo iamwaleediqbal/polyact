@@ -165,3 +165,25 @@ async def test_zero_turn_budget_terminates_before_calling_the_model():
     result = await AgentRunner(step=step, max_turns=0).run()
     assert called["n"] == 0
     assert result.termination_reason is TerminationReason.MAX_TURNS
+
+
+async def test_a_hosted_model_that_says_it_is_done_ends_as_completed():
+    # The hosted APIs have no finish action. A turn with no tool call and a
+    # stop reason of "done" is how they finish, and it is not narration.
+    async def step(_):
+        return TurnResult(text="The form is submitted.", done=True)
+
+    result = await AgentRunner(step=step).run()
+    assert result.termination_reason is TerminationReason.COMPLETED
+
+
+async def test_done_does_not_cut_short_a_turn_that_still_has_actions():
+    turns = iter([TurnResult(actions=[action()], done=True),
+                  TurnResult(actions=[action(ActionType.FINISH)])])
+
+    async def step(_):
+        return next(turns)
+
+    result = await AgentRunner(step=step).run()
+    assert result.turns == 2
+    assert len(result.actions) == 2

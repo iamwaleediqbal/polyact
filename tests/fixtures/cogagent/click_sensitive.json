@@ -1,0 +1,30 @@
+{
+  "model": "cogagent-9b-20241220",
+  "source": "https://github.com/zai-org/CogAgent/blob/main/README.md",
+  "kind": "README sample output",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "Action: Click the 'Mark all as read' button in the top toolbar of the page to mark all emails as read.\nGrounded Operation: CLICK(box=[[219,186,311,207]], element_type='Clickable text', element_info='Mark all emails as read')\n<<一般操作>>",
+  "expect": [
+    {
+      "type": "click",
+      "point": [
+        509,
+        212
+      ],
+      "metadata": {
+        "raw_box": [
+          219,
+          186,
+          311,
+          207
+        ],
+        "sensitive": false
+      }
+    }
+  ],
+  "accessed": "2026-12-17"
+}

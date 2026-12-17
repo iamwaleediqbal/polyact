@@ -1,0 +1,21 @@
+{
+  "model": "cogagent-9b-20241220",
+  "source": "https://github.com/zai-org/CogAgent/blob/main/README.md",
+  "kind": "README sample output",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "Action: Right-click the first email in the left email list to open the action menu.\nGrounded Operation: RIGHT_CLICK(box=[[154,275,343,341]], element_info='[AXCell]')",
+  "expect": [
+    {
+      "type": "right_click",
+      "point": [
+        477,
+        333
+      ]
+    }
+  ],
+  "accessed": "2026-12-17"
+}

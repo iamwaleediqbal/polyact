@@ -1,0 +1,24 @@
+{
+  "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+  "source": "https://github.com/QwenLM/Qwen3-VL/blob/f61c3cdcffac3aa3dba0bde01c9763b87db0dccb/cookbooks/mobile_agent.ipynb",
+  "kind": "recorded cell output in the official notebook",
+  "screen": {
+    "width": 1080,
+    "height": 2400
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "<tool_call>\n{\"name\": \"mobile_use\", \"arguments\": {\"action\": \"click\", \"coordinate\": [935, 406]}}\n</tool_call>",
+  "expect": [
+    {
+      "type": "click",
+      "point": [
+        925,
+        405
+      ],
+      "metadata": {
+        "tool": "mobile_use"
+      }
+    }
+  ],
+  "accessed": "2026-12-17"
+}

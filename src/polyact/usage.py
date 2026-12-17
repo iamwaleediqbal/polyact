@@ -4,7 +4,8 @@ The trap this module exists for: providers disagree about whether the headline
 input number already contains the cached tokens.
 
 * OpenAI reports ``prompt_tokens`` **inclusive** of
-  ``prompt_tokens_details.cached_tokens``.
+  ``prompt_tokens_details.cached_tokens``. Cache writes are reported beside
+  it as ``cache_write_tokens`` where the model prices them.
 * Anthropic reports ``input_tokens`` **exclusive** of both
   ``cache_read_input_tokens`` and ``cache_creation_input_tokens``.
 * Gemini reports ``promptTokenCount`` inclusive of ``cachedContentTokenCount``,
@@ -137,6 +138,9 @@ def _openai_like(payload: dict) -> Usage:
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         cache_read_tokens=details.get("cached_tokens", 0) or 0,
+        # Reported only for models with a cache-write price. Without it a
+        # cache-creating turn is costed at the plain input rate.
+        cache_write_tokens=details.get("cache_write_tokens", 0) or 0,
         reasoning_tokens=out_details.get("reasoning_tokens", 0) or 0,
         calls=1,
         raw=u,

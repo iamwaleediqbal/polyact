@@ -1,0 +1,39 @@
+{
+  "model": "claude-sonnet-4-5",
+  "source": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool",
+  "kind": "documentation example",
+  "screen": {
+    "width": 1024,
+    "height": 768
+  },
+  "screen_note": "The guide's tool definition for this version uses a 1024x768 display.",
+  "note": "The guide prints one content block. It is wrapped in a content list here.",
+  "payload": {
+    "content": [
+      {
+        "type": "tool_use",
+        "id": "toolu_01A9r5kQm2LxWc7vT3nZ4bJs",
+        "name": "computer",
+        "input": {
+          "action": "left_click",
+          "coordinate": [
+            500,
+            300
+          ]
+        }
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "click",
+      "point": [
+        500,
+        300
+      ],
+      "raw_name": "left_click",
+      "call_id": "toolu_01A9r5kQm2LxWc7vT3nZ4bJs"
+    }
+  ],
+  "accessed": "2026-12-17"
+}

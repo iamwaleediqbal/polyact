@@ -1,0 +1,21 @@
+{
+  "model": "zai-org/GLM-4.5V",
+  "source": "https://github.com/zai-org/GLM-V/blob/main/examples/gui-agent/glm-45v/agent.md",
+  "kind": "history entry in the official agent documentation",
+  "screen": {
+    "width": 1080,
+    "height": 2400
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "note": "The reasoning text is shortened in the research copy; the Action line is exact. It is a single-quoted Python dict, not JSON.",
+  "payload": "Memory: None\nReason: The user needs to access the Broccoli app to manage recipes.\nAction: {'action_type': 'open_app', 'app_name': 'Broccoli'}",
+  "expect": [
+    {
+      "type": "open_app",
+      "metadata": {
+        "app_name": "Broccoli"
+      }
+    }
+  ],
+  "accessed": "2026-12-17"
+}

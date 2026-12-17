@@ -26,17 +26,40 @@ from .coordinates import CoordinateSpace
 
 
 class ActionType(str, Enum):
+    """What the model asked for, in one vocabulary.
+
+    ``UNKNOWN`` is not an error. It means the provider named an action this
+    vocabulary has no word for — ``pause_and_memorize_fact``, a custom tool —
+    or that the call could not be read at all. ``raw_name`` says which, and
+    ``metadata`` carries everything the model sent.
+    """
+
     CLICK = "click"
     DOUBLE_CLICK = "double_click"
+    TRIPLE_CLICK = "triple_click"
     RIGHT_CLICK = "right_click"
+    MIDDLE_CLICK = "middle_click"
+    MOUSE_DOWN = "mouse_down"
+    MOUSE_UP = "mouse_up"
+    LONG_PRESS = "long_press"
     TYPE = "type"
     KEY = "key"
+    KEY_DOWN = "key_down"
+    KEY_UP = "key_up"
     SCROLL = "scroll"
     DRAG = "drag"
     MOVE = "move"
     WAIT = "wait"
     SCREENSHOT = "screenshot"
+    ZOOM = "zoom"
+    CURSOR_POSITION = "cursor_position"
     NAVIGATE = "navigate"
+    BACK = "back"
+    FORWARD = "forward"
+    HOME = "home"
+    OPEN_APP = "open_app"
+    SEARCH = "search"
+    ASK_USER = "ask_user"
     FINISH = "finish"
     UNKNOWN = "unknown"
 
@@ -96,6 +119,12 @@ class TurnResult:
     text: str = ""
     usage: Any = None
     raw: dict[str, Any] = field(default_factory=dict)
+    # Set by the caller's `step` when the model answered and asked for nothing
+    # more. The hosted computer-use APIs have no "finished" action: the model
+    # ends a task by replying in text with no tool call, which is also exactly
+    # what narrating instead of acting looks like. Only the caller can tell the
+    # two apart — it has the stop reason — so it says so here.
+    done: bool = False
 
     @property
     def has_actions(self) -> bool:

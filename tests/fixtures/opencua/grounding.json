@@ -1,0 +1,26 @@
+{
+  "model": "xlangai/OpenCUA-7B",
+  "source": "https://huggingface.co/xlangai/OpenCUA-7B",
+  "kind": "model card expected result",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "```python\npyautogui.click(x=1443, y=343)\n```",
+  "expect": [
+    {
+      "type": "click",
+      "raw_point": [
+        1443,
+        343
+      ],
+      "point": [
+        1434,
+        339
+      ],
+      "space": "resized_pixel"
+    }
+  ],
+  "accessed": "2026-12-17"
+}

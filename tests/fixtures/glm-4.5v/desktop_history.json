@@ -1,0 +1,28 @@
+{
+  "model": "zai-org/GLM-4.5V",
+  "source": "https://github.com/zai-org/GLM-V/blob/main/examples/gui-agent/glm-45v/agent.md",
+  "kind": "history entry in the official agent documentation",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "Action: left_click(start_box='[162, 212]', element_info='Transform option')",
+  "expect": [
+    {
+      "type": "click",
+      "raw_point": [
+        162,
+        212
+      ],
+      "point": [
+        311,
+        229
+      ],
+      "metadata": {
+        "element_info": "Transform option"
+      }
+    }
+  ],
+  "accessed": "2026-12-17"
+}

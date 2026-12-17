@@ -107,6 +107,13 @@ class AgentRunner:
             if turn.text:
                 result.final_text = turn.text
 
+            if turn.done and not turn.has_actions:
+                # The caller read the provider's stop signal and says the model
+                # is finished. Without this, a hosted model that completed its
+                # task was called five more times and filed as NO_TOOL_CALLS.
+                result.termination_reason = TerminationReason.COMPLETED
+                return result
+
             if not turn.has_actions:
                 no_action_streak += 1
                 if no_action_streak >= MAX_NO_ACTION_STREAK:

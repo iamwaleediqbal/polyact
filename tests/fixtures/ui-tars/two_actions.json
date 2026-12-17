@@ -1,0 +1,33 @@
+{
+  "model": "UI-TARS (reference parser test input)",
+  "source": "https://github.com/bytedance/UI-TARS-desktop/blob/main/packages/ui-tars/action-parser/test/actionParser.test.ts",
+  "kind": "reference parser test input",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "call": {
+    "parser": "parse_ui_tars",
+    "space": "normalized_1000"
+  },
+  "payload": "Thought: Perform multiple actions\nAction: click(start_box='(100,200)')\n\ntype(text='Hello', start_box='(300,400)')",
+  "expect": [
+    {
+      "type": "click",
+      "point": [
+        192,
+        216
+      ]
+    },
+    {
+      "type": "type",
+      "text": "Hello",
+      "point": [
+        576,
+        432
+      ]
+    }
+  ],
+  "accessed": "2026-12-17"
+}

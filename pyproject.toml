@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "polyact"
-version = "0.1.0"
-description = "One action schema for computer-use agents across OpenAI, Anthropic, Gemini and OpenRouter-hosted models."
+dynamic = ["version"]
+description = "One action schema for computer-use agents: OpenAI, Anthropic, Gemini, Qwen, UI-TARS, pyautogui output and more, in real screen pixels."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -17,6 +17,7 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "License :: OSI Approved :: MIT License",
   "Intended Audience :: Developers",
   "Topic :: Software Development :: Testing",
@@ -37,12 +38,37 @@ Homepage = "https://github.com/iamwaleediqbal/polyact"
 Repository = "https://github.com/iamwaleediqbal/polyact"
 Issues = "https://github.com/iamwaleediqbal/polyact/issues"
 
+# One place holds the version: `__version__` in the package. A second copy here
+# is a second number to forget, and the release workflow refuses a tag that does
+# not match the one the package reports.
+[tool.hatch.version]
+path = "src/polyact/__init__.py"
+
+# Listed rather than left to the default. The default sdist is every file in the
+# checkout that .gitignore does not exclude, so a planning note or a scratch
+# file sitting in the working tree is published to PyPI without anyone having
+# decided to publish it.
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src",
+  "/tests",
+  "/conformance",
+  "/docs",
+  "/scripts",
+  "/README.md",
+  "/CHANGELOG.md",
+  "/CONTRIBUTING.md",
+  "/LICENSE",
+  "/pyproject.toml",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/polyact"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 100

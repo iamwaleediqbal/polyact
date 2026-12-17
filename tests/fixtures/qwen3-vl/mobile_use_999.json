@@ -1,0 +1,26 @@
+{
+  "model": "Qwen/Qwen3-VL-30B-A3B-Instruct",
+  "source": "https://github.com/QwenLM/Qwen3-VL/blob/9e7b8ccbb5b036feb608ccc71ada89bf89cec8f5/cookbooks/mobile_agent.ipynb",
+  "kind": "recorded cell output in the official notebook",
+  "screen": {
+    "width": 1080,
+    "height": 2400
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "note": "The mobile notebook's prompt says the screen is 999x999 and its helper divides by 999, so this fixture overrides the registry's space.",
+  "overrides": {
+    "space": "normalized_999"
+  },
+  "payload": "Thought: To search for Musk in X, I need to click on the search bar at the top of the screen. This will allow me to type in the search query.\nAction: \"I tapped on the search bar to begin searching for Musk.\"\n<tool_call>\n{\"name\": \"mobile_use\", \"arguments\": {\"action\": \"click\", \"coordinate\": [447, 81]}}\n</tool_call>",
+  "expect": [
+    {
+      "type": "click",
+      "point": [
+        483,
+        195
+      ],
+      "space": "normalized_999"
+    }
+  ],
+  "accessed": "2026-12-17"
+}

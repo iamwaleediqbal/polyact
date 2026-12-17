@@ -1,0 +1,26 @@
+{
+  "model": "Hcompany/Holo1.5-7B",
+  "source": "https://github.com/hcompai/hai-cookbook/blob/main/holo1_5/holo_1_5_quickstart.ipynb",
+  "kind": "recorded cell output",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "{\"action\": \"click_absolute\", \"x\": 947, \"y\": 338}",
+  "expect": [
+    {
+      "type": "click",
+      "raw_point": [
+        947,
+        338
+      ],
+      "point": [
+        941,
+        334
+      ],
+      "space": "resized_pixel"
+    }
+  ],
+  "accessed": "2026-12-17"
+}

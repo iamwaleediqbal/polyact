@@ -1,0 +1,30 @@
+{
+  "model": "Doubao-Seed (hosted; not in the registry)",
+  "source": "https://www.volcengine.com/docs/82379/1584296",
+  "kind": "documentation example",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "note": "The page states coordinates are 0-1000 relative and gives px = round(x / 1000 * width).",
+  "call": {
+    "parser": "parse_ui_tars",
+    "space": "normalized_1000"
+  },
+  "payload": "<seed:tool_call><function name=\"click\"><parameter name=\"point\" string=\"true\"><point>900 11</point></parameter></function></seed:tool_call>",
+  "expect": [
+    {
+      "type": "click",
+      "raw_point": [
+        900,
+        11
+      ],
+      "point": [
+        1728,
+        12
+      ]
+    }
+  ],
+  "accessed": "2026-12-17"
+}

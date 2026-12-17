@@ -1,0 +1,27 @@
+{
+  "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+  "source": "https://github.com/QwenLM/Qwen3-VL/blob/465b320d4bc365782513d500940ec76e8e06bfb9/cookbooks/computer_use.ipynb",
+  "kind": "recorded cell output in the official notebook",
+  "screen": {
+    "width": 2560,
+    "height": 1440
+  },
+  "screen_note": "The notebook's screenshot is 2560x1440 and its printed system prompt gives the resized size as 2548x1428.",
+  "payload": "<tool_call>\n{\"name\": \"computer_use\", \"arguments\": {\"action\": \"left_click\", \"coordinate\": [1890, 724]}}\n</tool_call>",
+  "expect": [
+    {
+      "type": "click",
+      "raw_name": "left_click",
+      "raw_point": [
+        1890,
+        724
+      ],
+      "point": [
+        1899,
+        730
+      ],
+      "space": "resized_pixel"
+    }
+  ],
+  "accessed": "2026-12-17"
+}
