@@ -27,27 +27,30 @@ from dataclasses import replace
 
 from ..coordinates import CoordinateSpace, Screen, as_number
 from ..schema import ActionType, NormalizedAction
-from ._common import Frame, action_from_call, unknown
+from ._common import Frame, action_from_call, as_dict, as_list, unknown
 
 _TYPES = {"type": ActionType.TYPE, "move": ActionType.MOVE}
 
 
 def _calls(payload: dict):
     """Every function call in either envelope, as ``(name, args, id)``."""
-    for candidate in payload.get("candidates") or []:
-        for part in ((candidate or {}).get("content") or {}).get("parts") or []:
-            call = part.get("functionCall") or part.get("function_call")
-            if call:
-                yield call.get("name", ""), call.get("args"), call.get("id")
+    payload = as_dict(payload)
+    contents = [as_dict(c).get("content") for c in as_list(payload.get("candidates"))]
     # Vertex's guide prints one candidate's content on its own.
-    if isinstance(payload.get("content"), dict):
-        for part in payload["content"].get("parts") or []:
+    contents.append(payload.get("content"))
+    for content in contents:
+        for part in as_list(as_dict(content).get("parts")):
+            part = as_dict(part)
             call = part.get("functionCall") or part.get("function_call")
-            if call:
-                yield call.get("name", ""), call.get("args"), call.get("id")
-    for step in payload.get("steps") or payload.get("outputs") or []:
+            if isinstance(call, dict):
+                yield _name(call.get("name")), call.get("args"), call.get("id")
+    for step in as_list(payload.get("steps")) or as_list(payload.get("outputs")):
         if isinstance(step, dict) and step.get("type") == "function_call":
-            yield step.get("name", ""), step.get("arguments"), step.get("id")
+            yield _name(step.get("name")), step.get("arguments"), step.get("id")
+
+
+def _name(value: object) -> str:
+    return value if isinstance(value, str) else ""
 
 
 def parse_gemini(payload: dict, screen: Screen) -> list[NormalizedAction]:

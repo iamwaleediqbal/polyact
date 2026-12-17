@@ -6,6 +6,44 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-17
+
+Found by testing the 0.1.0 wheel from PyPI against inputs its own suite did not
+cover.
+
+### Fixed
+
+- `parse_json_actions` reads a JSON array, and objects separated by commas
+  with no brackets, as one action each. Before, two or more actions became a
+  single `UNKNOWN`.
+- ShowUI: `value` is read as the text of `INPUT` and `ANSWER` and the direction
+  of `SCROLL`, `ENTER` is a key press, and a `position` of two points is the
+  start and end of a drag. Before, the two points were read as a box and the
+  drag started at its midpoint with no end. `SELECT` is `UNKNOWN` with its
+  position and value kept.
+- A coordinate, scroll amount or token count of `NaN`, `Infinity` or a number
+  too large for a float no longer raises. The action has no point, and
+  `as_number` and `as_point` return `None`.
+- Deeply nested model output, such as a bracket or an operator repeated a few
+  hundred times, is an `UNKNOWN` action. Before, `parse_ui_tars`, `parse_glm`
+  and `parse_cogagent` raised `MemoryError` and `parse_xml_tool_calls` raised
+  `RecursionError`.
+- A response body of the wrong shape, such as `"output": 1` or a candidate that
+  is a number, yields no actions instead of `TypeError` or `AttributeError`.
+  The same holds for `extract_usage`, which now always returns integer counts.
+- `OpenRouterClient` raises `TransportError` when the response is valid JSON
+  but not an object.
+- `AgentRunner` accepts a plain function for `execute` and for `step`. Before,
+  a plain `execute` ran the action and then ended the run as
+  `ENVIRONMENT_ERROR`.
+- `extract_usage` adds Gemini's `toolUsePromptTokenCount` to `input_tokens`.
+- Parsing model text no longer emits Python `SyntaxWarning`s.
+- `parse_ui_tars`, `parse_glm` and `parse_cogagent` read a long repeated
+  response in linear time. Three patterns took seconds on 40 kB of repeated
+  text.
+- The README said 178 tests while the suite ran 218. The guard now asks pytest
+  for the count. It is 277.
+
 ## [0.1.0] - 2026-12-17
 
 First release.
@@ -68,5 +106,6 @@ First release.
   records one real response as a fixture.
 - `py.typed`, so type checkers read the package's annotations.
 
-[Unreleased]: https://github.com/iamwaleediqbal/polyact/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/iamwaleediqbal/polyact/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/iamwaleediqbal/polyact/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/iamwaleediqbal/polyact/releases/tag/v0.1.0

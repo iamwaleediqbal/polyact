@@ -343,7 +343,7 @@ pip install -e ".[dev]"
 pytest -q
 ```
 
-178 tests, no network. The model call is injected into `AgentRunner` rather than
+277 tests, no network. The model call is injected into `AgentRunner` rather than
 made inside it, which is most of why the suite runs in milliseconds and why the
 budget and termination logic is testable at all.
 

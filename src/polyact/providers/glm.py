@@ -18,18 +18,21 @@ Coordinates are thousandths of the screenshot's width and height.
 
 from __future__ import annotations
 
-import ast
 import json
 import re
 
 from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen
 from ..schema import NormalizedAction
 from ._common import Frame, action_from_call, unknown
-from ._pycall import CallError, parse_call
+from ._pycall import CallError, parse_call, quiet_literal
 
 _TOKENS = re.compile(r"<\|begin_of_box\|>(.*?)<\|end_of_box\|>", re.DOTALL)
-_ACTION = re.compile(r"Action\s*:\s*(.*?)(?=\n\s*Memory\s*:|\Z)", re.DOTALL)
-_CALL = re.compile(r"[\w_]+\([^)]*\)")
+# Two small patterns instead of one lazy match with a lookahead, which rescanned
+# the whitespace after every newline and took a second on 40 kB of blank lines.
+_ACTION = re.compile(r"Action[ \t]*:")
+_NEXT_SECTION = re.compile(r"\n[ \t]*Memory[ \t]*:")
+# `\b` so a long run of letters is tried once, not once from each letter.
+_CALL = re.compile(r"\b\w+\([^)]*\)")
 _WORDS = {"WAIT": ("wait", {}), "DONE": ("done", {"status": "success"}),
           "FAIL": ("fail", {})}
 
@@ -46,13 +49,18 @@ def parse_glm(
     text = (text or "").rsplit("</think>", 1)[-1]
 
     wrapped = _TOKENS.search(text)
-    labelled = _ACTION.findall(text)
+    labels = list(_ACTION.finditer(text))
     if wrapped:
         source = wrapped.group(1)
-    elif labelled:
-        source = labelled[-1]
+    elif labels:
+        source = text[labels[-1].end():]
+        following = _NEXT_SECTION.search(source)
+        if following:
+            source = source[: following.start()]
     else:
-        loose = _CALL.search(text)
+        # Without a closing bracket nothing can match, and the search would
+        # rescan the rest of the text from every opening one.
+        loose = _CALL.search(text) if ")" in text else None
         if not loose:
             return []
         source = loose.group(0)
@@ -67,10 +75,10 @@ def parse_glm(
     if source.startswith("{"):
         try:
             args = json.loads(source)
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, RecursionError) as exc:
             # The documentation's own history example is a single-quoted dict.
             try:
-                args = ast.literal_eval(source)
+                args = quiet_literal(source)
             except (ValueError, SyntaxError, MemoryError, RecursionError):
                 return [unknown(provider, "<unparseable>", str(exc), raw_action=source[:500])]
         return [action_from_call("", args, frame, provider)]

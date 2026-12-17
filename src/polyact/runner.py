@@ -19,8 +19,10 @@ only one of them means the attempt should leave the denominator.
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from .schema import (
     ActionType,
@@ -35,6 +37,17 @@ from .usage import Usage
 # magic, it is the point past which a model that has started narrating has
 # essentially never recovered in practice.
 MAX_NO_ACTION_STREAK = 5
+
+
+async def _maybe_await(value: Any) -> Any:
+    """The value, awaited if it needs to be.
+
+    ``step`` and ``execute`` are usually coroutines and do not have to be. A
+    plain ``def execute(action)`` that drives a synchronous browser returns
+    ``None``; awaiting that raised after the click had already happened, and
+    the run was filed as an environment failure the environment never had.
+    """
+    return await value if inspect.isawaitable(value) else value
 
 
 @dataclass
@@ -68,8 +81,8 @@ class AgentRunner:
     this repo run in milliseconds.
     """
 
-    step: Callable[[list[NormalizedAction]], Awaitable[TurnResult]]
-    execute: Callable[[NormalizedAction], Awaitable[None]] | None = None
+    step: Callable[[list[NormalizedAction]], Awaitable[TurnResult] | TurnResult]
+    execute: Callable[[NormalizedAction], Awaitable[None] | None] | None = None
     max_turns: int = 30
     max_tokens: int | None = None
 
@@ -95,7 +108,7 @@ class AgentRunner:
                 return result
 
             try:
-                turn = await self.step(result.actions)
+                turn = await _maybe_await(self.step(result.actions))
             except TransportError as exc:
                 result.termination_reason = TerminationReason.TRANSPORT_ERROR
                 result.error = str(exc)
@@ -133,7 +146,7 @@ class AgentRunner:
                     # no usage total and no partial action list — the caller
                     # lost the whole trace over one failed click.
                     try:
-                        await self.execute(action)
+                        await _maybe_await(self.execute(action))
                     except Exception as exc:  # noqa: BLE001 - any driver failure
                         result.termination_reason = TerminationReason.ENVIRONMENT_ERROR
                         result.error = f"{type(exc).__name__}: {exc}"

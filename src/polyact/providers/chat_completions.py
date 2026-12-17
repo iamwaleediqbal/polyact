@@ -26,14 +26,15 @@ from collections.abc import Callable
 
 from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen
 from ..schema import NormalizedAction
-from ._common import Frame, action_from_call, unknown
+from ._common import Frame, action_from_call, as_dict, as_list, unknown
 from .qwen_xml import parse_xml_tool_calls
 
 TextParser = Callable[..., list[NormalizedAction]]
 
 
 def _messages(payload: dict):
-    for choice in payload.get("choices") or []:
+    payload = as_dict(payload)
+    for choice in as_list(payload.get("choices")):
         if isinstance(choice, dict) and isinstance(choice.get("message"), dict):
             yield choice["message"]
     if isinstance(payload.get("message"), dict):  # Ollama /api/chat
@@ -73,7 +74,7 @@ def parse_chat_completions(
     frame = Frame(screen, space, grid, resize)
     actions: list[NormalizedAction] = []
     for message in _messages(payload):
-        calls = list(message.get("tool_calls") or [])
+        calls = list(as_list(message.get("tool_calls")))
         if not calls and isinstance(message.get("function_call"), dict):
             calls = [{"function": message["function_call"]}]  # deprecated single call
 
@@ -88,7 +89,7 @@ def parse_chat_completions(
             if isinstance(raw, str):
                 try:
                     args = json.loads(raw) if raw.strip() else {}
-                except json.JSONDecodeError as exc:
+                except (json.JSONDecodeError, RecursionError) as exc:
                     actions.append(unknown(provider, name or "<unnamed>", str(exc),
                                            raw_arguments=raw[:500], call_id=call.get("id")))
                     continue

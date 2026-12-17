@@ -23,7 +23,7 @@ import json
 
 from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen
 from ..schema import ActionType, NormalizedAction
-from ._common import action_from_call, frame_for, read_point, unknown
+from ._common import action_from_call, as_dict, as_list, frame_for, read_point, unknown
 
 _BUTTONS = {
     "right": ActionType.RIGHT_CLICK,
@@ -53,7 +53,7 @@ def parse_openai_responses(
     custom = frame_for(screen, space, grid, resize, image)
     actions: list[NormalizedAction] = []
 
-    for item in payload.get("output") or []:
+    for item in as_list(as_dict(payload).get("output")):
         if not isinstance(item, dict):
             continue
         if item.get("type") == "function_call":
@@ -64,7 +64,7 @@ def parse_openai_responses(
 
         batch = item.get("actions")
         if not isinstance(batch, list):
-            batch = [item["action"]] if item.get("action") else []
+            batch = [item["action"]] if item.get("action") is not None else []
         for index, action in enumerate(batch):
             extra: dict = {}
             if len(batch) > 1:
@@ -86,7 +86,7 @@ def _computer_action(action: object, call_id, frame, extra: dict) -> NormalizedA
     name = args.pop("type", "") or ""
     types = dict(_TYPES)
 
-    if name == "click" and args.get("button") in _BUTTONS:
+    if name == "click" and isinstance(args.get("button"), str) and args["button"] in _BUTTONS:
         types["click"] = _BUTTONS[args["button"]]
 
     # `keys` on a mouse action are modifiers held during it, not a keypress.
@@ -117,7 +117,7 @@ def _function_call(item: dict, frame) -> NormalizedAction:
     if isinstance(raw, str):
         try:
             args = json.loads(raw)
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, RecursionError) as exc:
             return unknown("openai", name or "<unnamed>", str(exc), raw_arguments=raw[:500])
     else:
         args = raw if raw is not None else {}
