@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen
 from ..schema import ActionType, NormalizedAction
-from ._common import TYPES, action_from_call, frame_for
+from ._common import TYPES, action_from_call, as_dict, as_list, frame_for
 
 # Actions whose `text` is something to type or press. On every other action
 # `text` (or `key`, on the 2025 tool versions) is a modifier held during it.
@@ -45,10 +45,10 @@ def parse_anthropic(
     """
     frame = frame_for(screen, space, grid, resize, image)
     actions: list[NormalizedAction] = []
-    for block in payload.get("content") or []:
+    for block in as_list(as_dict(payload).get("content")):
         if not isinstance(block, dict) or block.get("type") != "tool_use":
             continue
-        name = block.get("name") or ""
+        name = block.get("name") if isinstance(block.get("name"), str) else ""
         data = block.get("input")
         data = dict(data) if isinstance(data, dict) else {}
         toolset = block.get("toolset_name")

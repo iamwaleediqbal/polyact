@@ -8,17 +8,26 @@ Holo answers this way, and so does ShowUI, which writes a Python dict rather
 than JSON. A localisation model may answer with only the position,
 ``{"x": 552, "y": 404}``; that is read as a click, and
 ``metadata["implied_action"]`` records that the model did not say so itself.
+
+One response can hold several actions: a JSON array, or ShowUI's objects
+separated by commas with no brackets around them. Each becomes its own action.
+
+ShowUI puts whatever the action needs in one field, ``value``: the text for
+``INPUT``, the answer for ``ANSWER``, the direction for ``SCROLL``. An action
+with a start and an end writes ``position`` as two points,
+``[[x1, y1], [x2, y2]]``. That is a path and not a box, and reading it as a box
+would report a drag from its midpoint to nowhere.
 """
 
 from __future__ import annotations
 
-import ast
 import json
 import re
 
 from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen
-from ..schema import NormalizedAction
+from ..schema import ActionType, NormalizedAction
 from ._common import Frame, action_from_call, unknown
+from ._pycall import quiet_literal
 
 _FENCE = re.compile(r"```(?:\w+)?\s*(.*?)\s*```", re.DOTALL)
 _CLICK = re.compile(r"\bClick\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)")
@@ -49,15 +58,19 @@ def parse_json_actions(
         return []
 
     source = text[start : end + 1] if end > start else text[start:]
-    try:
-        value = json.loads(source)
-    except json.JSONDecodeError as exc:
-        try:
-            value = ast.literal_eval(source)
-        except (ValueError, SyntaxError, MemoryError, RecursionError):
-            return [unknown(provider, "<unparseable>", str(exc), raw_action=source[:500])]
+    # An array is read whole. Cut at the outermost braces, `[{...}, 7]` loses
+    # its last element and nothing says so.
+    open_list, close_list = text.find("["), text.rfind("]")
+    if -1 < open_list < start and close_list > end > start:
+        found, value = _read(text[open_list : close_list + 1])
+        if not found:
+            found, value = _read(source)
+    else:
+        found, value = _read(source)
+    if not found:
+        return [unknown(provider, "<unparseable>", value, raw_action=source[:500])]
 
-    items = value if isinstance(value, list) else [value]
+    items = list(value) if isinstance(value, (list, tuple)) else [value]
     actions: list[NormalizedAction] = []
     for item in items:
         if not isinstance(item, dict):
@@ -73,5 +86,70 @@ def parse_json_actions(
         if not isinstance(item.get("action"), str) and not isinstance(item.get("action_type"), str):
             if "x" in item and "y" in item:
                 name, extra["implied_action"] = "click", True
-        actions.append(action_from_call(name, item, frame, provider, metadata=extra))
+        item, types = _showui(item)
+        actions.append(action_from_call(name, item, frame, provider, types=types,
+                                        metadata=extra))
     return actions
+
+
+def _read(source: str) -> tuple[bool, object]:
+    """The value in ``source``, as JSON or as a Python literal.
+
+    Tried as written and then with brackets around it, because several objects
+    separated by commas are a list whose brackets the model left off. Returns
+    ``(False, reason)`` when nothing reads.
+    """
+    reason = "not JSON"
+    for candidate in (source, f"[{source}]"):
+        try:
+            return True, json.loads(candidate)
+        except (json.JSONDecodeError, RecursionError) as exc:
+            if candidate is source:
+                reason = str(exc)
+        try:
+            return True, quiet_literal(candidate)
+        except (ValueError, SyntaxError, MemoryError, RecursionError):
+            continue
+    return False, reason
+
+
+# ShowUI's names that the shared table has no word for, or reads differently.
+# SELECT picks an option by its `value`; it is not a drag and not a plain click,
+# so it is left UNKNOWN with its position and value instead of guessed at.
+_SHOWUI_TYPES = {
+    "input": ActionType.TYPE,
+    "enter": ActionType.KEY,
+    "select": ActionType.UNKNOWN,
+    "select_text": ActionType.DRAG,
+}
+
+
+def _showui(item: dict) -> tuple[dict, dict | None]:
+    """Spread ShowUI's ``value`` and two-point ``position`` into named fields."""
+    if "value" not in item or not isinstance(item.get("action"), str):
+        return item, None
+    item = dict(item)
+    action = item["action"].lower()
+    value = item["value"]
+
+    position = item.get("position")
+    if (
+        isinstance(position, (list, tuple))
+        and len(position) == 2
+        and all(isinstance(p, (list, tuple)) and len(p) == 2 for p in position)
+    ):
+        item["start_coordinate"], item["end_coordinate"] = list(position[0]), list(position[1])
+        del item["position"]
+
+    if isinstance(value, str):
+        if action in ("input", "answer"):
+            item["text"] = item.pop("value")
+        elif action == "scroll":
+            item["direction"] = item.pop("value")
+    if action == "enter":
+        item["keys"] = ["enter"]
+    if item.get("value", "") is None:
+        del item["value"]
+    if item.get("position", "") is None:
+        del item["position"]
+    return item, _SHOWUI_TYPES

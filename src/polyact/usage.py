@@ -10,7 +10,8 @@ input number already contains the cached tokens.
   ``cache_read_input_tokens`` and ``cache_creation_input_tokens``.
 * Gemini reports ``promptTokenCount`` inclusive of ``cachedContentTokenCount``,
   and reports ``thoughtsTokenCount`` separately even though it bills at the
-  output rate.
+  output rate. ``toolUsePromptTokenCount``, the input a built-in tool fed back
+  to the model, is separate too.
 
 Add the cache columns to the headline number on OpenAI and you double count.
 Fail to add them on Anthropic and you under-report, which is worse, because it
@@ -20,6 +21,7 @@ invoice.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 
@@ -125,37 +127,51 @@ def extract_usage(payload: dict, provider: str) -> Usage:
     raise ValueError(f"no usage extractor for provider {provider!r}")
 
 
+def _count(value: object) -> int:
+    """A token count, or zero for anything that is not one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    return int(value) if math.isfinite(value) and value > 0 else 0
+
+
+def _section(payload: object, key: str) -> dict:
+    """The usage object, or an empty one if the response has none worth reading."""
+    found = payload.get(key) if isinstance(payload, dict) else None
+    return found if isinstance(found, dict) else {}
+
+
 def _openai_like(payload: dict) -> Usage:
-    u = payload.get("usage") or {}
+    u = _section(payload, "usage")
     # Responses API uses input_tokens/output_tokens, chat completions uses
     # prompt_tokens/completion_tokens. OpenRouter passes through either.
-    input_tokens = u.get("input_tokens", u.get("prompt_tokens", 0)) or 0
-    output_tokens = u.get("output_tokens", u.get("completion_tokens", 0)) or 0
-    details = u.get("prompt_tokens_details") or u.get("input_tokens_details") or {}
-    out_details = u.get("completion_tokens_details") or u.get("output_tokens_details") or {}
+    input_tokens = _count(u.get("input_tokens", u.get("prompt_tokens")))
+    output_tokens = _count(u.get("output_tokens", u.get("completion_tokens")))
+    details = _section(u, "prompt_tokens_details") or _section(u, "input_tokens_details")
+    out_details = (_section(u, "completion_tokens_details")
+                   or _section(u, "output_tokens_details"))
     return Usage(
         # already inclusive of cached_tokens, so it is used as-is
         input_tokens=input_tokens,
         output_tokens=output_tokens,
-        cache_read_tokens=details.get("cached_tokens", 0) or 0,
+        cache_read_tokens=_count(details.get("cached_tokens")),
         # Reported only for models with a cache-write price. Without it a
         # cache-creating turn is costed at the plain input rate.
-        cache_write_tokens=details.get("cache_write_tokens", 0) or 0,
-        reasoning_tokens=out_details.get("reasoning_tokens", 0) or 0,
+        cache_write_tokens=_count(details.get("cache_write_tokens")),
+        reasoning_tokens=_count(out_details.get("reasoning_tokens")),
         calls=1,
         raw=u,
     )
 
 
 def _anthropic(payload: dict) -> Usage:
-    u = payload.get("usage") or {}
-    base = u.get("input_tokens", 0) or 0
-    read = u.get("cache_read_input_tokens", 0) or 0
-    write = u.get("cache_creation_input_tokens", 0) or 0
+    u = _section(payload, "usage")
+    base = _count(u.get("input_tokens"))
+    read = _count(u.get("cache_read_input_tokens"))
+    write = _count(u.get("cache_creation_input_tokens"))
     return Usage(
         # base excludes both cache columns, so they are added back in
         input_tokens=base + read + write,
-        output_tokens=u.get("output_tokens", 0) or 0,
+        output_tokens=_count(u.get("output_tokens")),
         cache_read_tokens=read,
         cache_write_tokens=write,
         calls=1,
@@ -164,15 +180,20 @@ def _anthropic(payload: dict) -> Usage:
 
 
 def _gemini(payload: dict) -> Usage:
-    u = payload.get("usageMetadata") or {}
-    thoughts = u.get("thoughtsTokenCount", 0) or 0
-    candidates = u.get("candidatesTokenCount", 0) or 0
+    u = _section(payload, "usageMetadata")
+    thoughts = _count(u.get("thoughtsTokenCount"))
+    candidates = _count(u.get("candidatesTokenCount"))
+    # What a built-in tool returned and the API fed back to the model. It is
+    # input, it is inside `totalTokenCount`, and it is outside
+    # `promptTokenCount`. Left out, a run with search or code execution on
+    # reports fewer tokens than it was billed for and overruns `max_tokens`.
+    tool_use = _count(u.get("toolUsePromptTokenCount"))
     return Usage(
-        input_tokens=u.get("promptTokenCount", 0) or 0,
+        input_tokens=_count(u.get("promptTokenCount")) + tool_use,
         # thoughts bill at the output rate but are reported outside the
         # candidate count, so they are folded in here rather than lost
         output_tokens=candidates + thoughts,
-        cache_read_tokens=u.get("cachedContentTokenCount", 0) or 0,
+        cache_read_tokens=_count(u.get("cachedContentTokenCount")),
         reasoning_tokens=thoughts,
         calls=1,
         raw=u,

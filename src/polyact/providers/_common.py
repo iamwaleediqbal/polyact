@@ -190,6 +190,22 @@ def frame_for(
     return Frame(screen, space, grid, resize)
 
 
+def as_list(value: object) -> list:
+    """The value if it is a list, and an empty list for anything else.
+
+    A response body is whatever the server sent. ``"output": 1`` is not a list
+    of items, and iterating it raises; so does ``.get`` on an item that is a
+    number. Every envelope reader goes through this and :func:`as_dict`, so a
+    malformed body yields no actions instead of an exception.
+    """
+    return value if isinstance(value, list) else []
+
+
+def as_dict(value: object) -> dict:
+    """The value if it is an object, and an empty one for anything else."""
+    return value if isinstance(value, dict) else {}
+
+
 def numbers(value: object) -> list[float]:
     """Every number in a coordinate field, however it was punctuated.
 
@@ -200,9 +216,13 @@ def numbers(value: object) -> list[float]:
     if isinstance(value, bool) or value is None:
         return []
     if isinstance(value, (int, float)):
-        return [float(value)]
+        number = as_number(value)
+        return [] if number is None else [number]
     if isinstance(value, str):
-        return [float(n) for n in _NUMBER.findall(value)]
+        found = [as_number(n) for n in _NUMBER.findall(value)]
+        # One number that is not finite spoils the field: dropping it would
+        # turn a four-number box into three numbers, or a pair into a scalar.
+        return [] if None in found else found  # type: ignore[return-value]
     if isinstance(value, (list, tuple)):
         found: list[float] = []
         for item in value:

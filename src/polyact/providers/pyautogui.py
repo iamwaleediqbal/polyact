@@ -24,10 +24,10 @@ import ast
 import re
 from typing import Any
 
-from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen
+from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen, as_number
 from ..schema import ActionType, NormalizedAction
 from ._common import Frame, action_from_call, unknown
-from ._pycall import dotted_name, literal
+from ._pycall import dotted_name, literal, quiet_parse
 
 # Positional parameter order, from pyautogui 0.9.54's own signatures.
 _POSITIONAL: dict[str, tuple[str, ...]] = {
@@ -162,7 +162,7 @@ def _block(block: str, frame: Frame, provider: str) -> list[NormalizedAction]:
         return [action_from_call(name, dict(args), frame, provider, metadata={"raw_code": block})]
 
     try:
-        tree = ast.parse(block)
+        tree = quiet_parse(block)
     except (SyntaxError, ValueError, MemoryError, RecursionError):
         # One bad line should not cost the lines around it. Statements are
         # retried one line at a time; a line that still fails is the model's
@@ -175,7 +175,7 @@ def _block(block: str, frame: Frame, provider: str) -> list[NormalizedAction]:
                 actions.extend(_block(line.strip(), frame, provider))
                 continue
             try:
-                tree = ast.parse(line.strip())
+                tree = quiet_parse(line.strip())
             except (SyntaxError, ValueError, MemoryError, RecursionError) as exc:
                 actions.append(unknown(provider, "<unparseable>", str(exc), raw_code=line[:500]))
                 continue
@@ -213,7 +213,7 @@ def _call(node: ast.Call, text: str, frame: Frame, provider: str) -> NormalizedA
     try:
         positional = [literal(arg) for arg in node.args]
         args: dict[str, Any] = {kw.arg: literal(kw.value) for kw in node.keywords if kw.arg}
-    except (ValueError, SyntaxError):
+    except (ValueError, SyntaxError, MemoryError, RecursionError):
         # A variable or an expression: its value exists only at run time, and
         # this module does not run anything.
         return unknown(provider, target, "an argument is not a literal", raw_code=text[:500])
@@ -268,7 +268,7 @@ def _call(node: ast.Call, text: str, frame: Frame, provider: str) -> NormalizedA
 
     if kind is ActionType.SCROLL and name == "scroll" and "clicks" in args:
         clicks = args.pop("clicks")
-        if isinstance(clicks, (int, float)) and not isinstance(clicks, bool):
+        if as_number(clicks) is not None:
             # Positive is up in pyautogui; positive y is down here.
             args["scroll_y"] = -int(clicks)
             extra["scroll_unit_override"] = "clicks"

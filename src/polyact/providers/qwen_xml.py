@@ -23,13 +23,13 @@ Qwen-CUA writes ``<function=computer_use><parameter=action>`` inside the same
 
 from __future__ import annotations
 
-import ast
 import json
 import re
 
 from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen
 from ..schema import NormalizedAction
 from ._common import Frame, action_from_call, unknown
+from ._pycall import quiet_literal
 
 # The closing tag is optional, and that is the entire point of this parser.
 #
@@ -71,11 +71,11 @@ def parse_xml_tool_calls(
 
         try:
             call = json.loads(block)
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, RecursionError) as exc:
             # Fara's reference parser falls back to a Python literal, because
             # the model sometimes writes the object with single quotes.
             try:
-                call = ast.literal_eval(block)
+                call = quiet_literal(block)
             except (ValueError, SyntaxError, MemoryError, RecursionError):
                 actions.append(unknown(provider, "<unparseable>", str(exc),
                                        raw_block=block[:500], **bookkeeping))
@@ -91,7 +91,7 @@ def parse_xml_tool_calls(
         if isinstance(args, str):  # some templates double-encode the arguments
             try:
                 args = json.loads(args)
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, RecursionError):
                 pass
         actions.append(
             action_from_call(name if isinstance(name, str) else "", args, frame, provider,
@@ -105,5 +105,5 @@ def _scalar(value: str):
     value = value.strip()
     try:
         return json.loads(value)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         return value

@@ -16,18 +16,41 @@ from __future__ import annotations
 
 import ast
 import re
+import warnings
 from typing import Any
 
 _CALL = re.compile(r"^\s*([\w.]+)\s*\((.*)\)\s*$", re.DOTALL)
 # key='value' pairs, where a value ends at a quote that is followed by the next
 # key or by the end of the argument list — not at the first quote inside it.
-_KWARG = re.compile(
-    r"(\w+)\s*=\s*(?:'(.*?)'|\"(.*?)\")\s*(?=,\s*\w+\s*=|$)", re.DOTALL
-)
+# These are two anchored matches walked by hand in `_lenient`. As one pattern
+# with a lazy value and a lookahead it took seconds on 40 kB of repeated text.
+_KEY = re.compile(r"\s*(\w+)\s*=\s*(['\"])")
+_NEXT = re.compile(r"\s*(?:,(?=\s*\w+\s*=)|$)")
 
 
 class CallError(ValueError):
     """The text is not a call this module can read."""
+
+
+def quiet_parse(source: str, mode: str = "exec") -> ast.AST:
+    """``ast.parse`` without the warnings Python prints about the source.
+
+    A model that writes a backslash before a letter that is not an escape, or
+    ``1if x``, makes the compiler emit a
+    ``SyntaxWarning``. It is a comment on the model's text, it is not this
+    library's to pass on, and under ``-W error`` it would be an exception
+    raised for something the model got wrong.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return ast.parse(source, mode=mode)
+
+
+def quiet_literal(source: str) -> Any:
+    """``ast.literal_eval`` of text, with the same warnings held back."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return ast.literal_eval(source)
 
 
 def dotted_name(node: ast.AST) -> str | None:
@@ -48,9 +71,14 @@ def parse_call(source: str) -> tuple[str, list[Any], dict[str, Any]]:
     """``(name, positional, keyword)`` for one call, or :class:`CallError`."""
     source = source.strip()
     try:
-        node = ast.parse(source, mode="eval").body
+        node = quiet_parse(source, mode="eval").body
     except (SyntaxError, ValueError):
         return _lenient(source)
+    except (MemoryError, RecursionError) as exc:
+        # A model stuck repeating a bracket or an operator nests deeper than
+        # the Python parser will go. That is the model's output being wrong,
+        # not this process running out of memory.
+        raise CallError("expression is nested too deeply to read") from exc
     if isinstance(node, ast.Name):  # a bare word, eg `END`
         return node.id, [], {}
     if not isinstance(node, ast.Call):
@@ -66,10 +94,13 @@ def parse_call(source: str) -> tuple[str, list[Any], dict[str, Any]]:
 def _value(node: ast.AST) -> Any:
     try:
         return literal(node)
-    except (ValueError, SyntaxError):
+    except (ValueError, SyntaxError, MemoryError, RecursionError):
         # Not a literal: a nested call, a name. Kept as its source text so the
         # trace shows what the model wrote.
-        return ast.unparse(node)
+        try:
+            return ast.unparse(node)
+        except RecursionError:
+            return "<expression nested too deeply>"
 
 
 def _lenient(source: str) -> tuple[str, list[Any], dict[str, Any]]:
@@ -80,12 +111,25 @@ def _lenient(source: str) -> tuple[str, list[Any], dict[str, Any]]:
     if not body:
         return name, [], {}
     keyword: dict[str, Any] = {}
-    covered = 0
-    for found in _KWARG.finditer(body):
-        value = found.group(2) if found.group(2) is not None else found.group(3)
-        keyword[found.group(1)] = _unescape(value)
-        covered = found.end()
-    if not keyword or body[covered:].strip(" ,"):
+    position = 0
+    while position < len(body):
+        key = _KEY.match(body, position)
+        if not key:
+            raise CallError("arguments could not be read")
+        quote, start = key.group(2), key.end()
+        # The value ends at the first quote that is followed by the next key or
+        # by the end of the arguments, which lets `content='it's here'` through.
+        close = body.find(quote, start)
+        while close != -1:
+            after = _NEXT.match(body, close + 1)
+            if after:
+                break
+            close = body.find(quote, close + 1)
+        if close == -1:
+            raise CallError("arguments could not be read")
+        keyword[key.group(1)] = _unescape(body[start:close])
+        position = after.end()
+    if not keyword:
         raise CallError("arguments could not be read")
     return name, [], keyword
 

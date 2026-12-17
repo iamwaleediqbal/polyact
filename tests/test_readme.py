@@ -5,47 +5,32 @@ on the front page of a repository whose argument is that numbers should be
 checkable. The other three repositories in this set guard their own counts; this
 is that guard.
 
-Counted the way pytest counts, because that is the number a reader who runs the
-suite will see: one per ``def test_``, times the cases each stacked
-``@parametrize`` expands it into.
+Counted by pytest itself, because that is the number a reader who runs the
+suite will see. An earlier version of this guard counted ``def test_`` lines
+and multiplied by the length of each ``@parametrize`` list it could read. A
+list held in a variable counted as one case, so the guard agreed with a README
+that said 178 while the suite ran 218.
 """
 
 from __future__ import annotations
 
-import ast
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 
 
-def _cases(path: Path) -> int:
-    tree = ast.parse(path.read_text())
-    total = 0
-    for node in tree.body:
-        # AsyncFunctionDef too: test_runner.py is entirely async, and counting
-        # only sync definitions silently valued that whole file at zero — which
-        # is exactly the kind of quiet undercount this guard exists to catch.
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        if not node.name.startswith("test_"):
-            continue
-        factor = 1
-        for mark in node.decorator_list:
-            if not isinstance(mark, ast.Call):
-                continue
-            name = ast.unparse(mark.func)
-            if "parametrize" not in name or len(mark.args) < 2:
-                continue
-            values = mark.args[1]
-            if isinstance(values, (ast.List, ast.Tuple)):
-                factor *= max(1, len(values.elts))
-        total += factor
-    return total
-
-
 def collected() -> int:
-    return sum(_cases(p) for p in sorted(ROOT.glob("tests/test_*.py")))
+    listing = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+         str(ROOT / "tests")],
+        capture_output=True, text=True, cwd=ROOT, check=False,
+    ).stdout
+    found = re.search(r"(\d+) tests? collected", listing)
+    assert found, listing[-500:]
+    return int(found.group(1))
 
 
 def test_the_readme_test_count_is_the_number_of_tests_there_actually_are():

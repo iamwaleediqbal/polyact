@@ -189,11 +189,26 @@ def as_number(value: object) -> float | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return float(value)
+        return _finite(value)
     if isinstance(value, str):
         found = _NUMBER.findall(value)
-        return float(found[0]) if len(found) == 1 else None
+        return _finite(found[0]) if len(found) == 1 else None
     return None
+
+
+def _finite(value: object) -> float | None:
+    """The value as a float, or ``None`` if it is not a finite number.
+
+    JSON parsers accept ``NaN``, ``Infinity`` and ``1e400``, and a model can
+    write any of them. None is a position on a screen, and each one raises when
+    it is rounded to a pixel, so they are refused where they are read. An
+    integer too large to be a float is refused the same way.
+    """
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (OverflowError, ValueError, TypeError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def as_point(value: object) -> tuple[float, float] | None:
@@ -238,7 +253,8 @@ def as_point(value: object) -> tuple[float, float] | None:
     if isinstance(value, str):
         found = _NUMBER.findall(value)
         if len(found) == 2:
-            return float(found[0]), float(found[1])
+            first, second = _finite(found[0]), _finite(found[1])
+            return (first, second) if first is not None and second is not None else None
 
     return None
 

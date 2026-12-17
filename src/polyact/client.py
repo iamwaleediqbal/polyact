@@ -120,6 +120,13 @@ class OpenRouterClient:
                         # OpenRouter reports upstream provider failures inside a
                         # 200 body. Without this check they read as a model that
                         # simply said nothing.
+                        if not isinstance(payload, dict):
+                            # Valid JSON that is not a response object: a proxy's
+                            # error list, a bare string. Still the transport's
+                            # failure, and it must not surface as AttributeError.
+                            raise TransportError(
+                                f"response is not a JSON object: {str(payload)[:300]}"
+                            )
                         if isinstance(payload.get("error"), dict):
                             raise TransportError(
                                 f"upstream error: {payload['error'].get('message')}"
