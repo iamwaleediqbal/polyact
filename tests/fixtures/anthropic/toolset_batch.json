@@ -1,0 +1,61 @@
+{
+  "model": "claude-opus-5-5",
+  "source": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool",
+  "kind": "documentation example",
+  "screen": {
+    "width": 1280,
+    "height": 800
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": {
+    "role": "assistant",
+    "content": [
+      {
+        "type": "tool_use",
+        "id": "toolu_01HqCF3nJ4Vzr8sTkPZ2wxYA",
+        "name": "left_click",
+        "toolset_name": "computer",
+        "input": {
+          "coordinate": [
+            640,
+            60
+          ]
+        }
+      },
+      {
+        "type": "tool_use",
+        "id": "toolu_01Ppr3sZ3TnE9m6VUu4RyH2K",
+        "name": "type",
+        "toolset_name": "computer",
+        "input": {
+          "text": "pictures of cats"
+        }
+      },
+      {
+        "type": "tool_use",
+        "id": "toolu_01Xf5W1sD8Q9aBcJ7kLmN2pQ",
+        "name": "screenshot",
+        "toolset_name": "computer",
+        "input": {}
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "click",
+      "point": [
+        640,
+        60
+      ],
+      "call_id": "toolu_01HqCF3nJ4Vzr8sTkPZ2wxYA"
+    },
+    {
+      "type": "type",
+      "text": "pictures of cats"
+    },
+    {
+      "type": "screenshot"
+    }
+  ],
+  "accessed": "2026-12-17"
+}

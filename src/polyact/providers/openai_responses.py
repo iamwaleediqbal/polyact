@@ -1,97 +1,124 @@
 """OpenAI Responses API computer-use output.
 
-Shape::
+Two shapes share one item type. The current ``computer`` tool batches::
 
-    {"output": [{"type": "computer_call",
-                 "call_id": "call_abc",
-                 "action": {"type": "click", "button": "left", "x": 412, "y": 233},
-                 "pending_safety_checks": [...]}]}
+    {"output": [{"type": "computer_call", "call_id": "call_002",
+                 "actions": [{"type": "click", "button": "left", "x": 405, "y": 157},
+                             {"type": "type", "text": "penguin"}],
+                 "status": "completed"}]}
 
-Coordinates are screenshot pixels. ``call_id`` must be echoed back on the next
-turn or the API rejects the request, so it is carried, not dropped.
+The older ``computer_use_preview`` tool carries one ``action`` in the same
+place. A parser that reads only ``action`` returns nothing at all for a current
+model, and a turn with no actions is indistinguishable from a model that
+narrated instead of acting.
+
+Coordinates are pixels of the screenshot that was sent. ``call_id`` must be
+echoed back on the next turn or the API rejects the request, so it is carried
+on every action of a batch.
 """
 
 from __future__ import annotations
 
-from ..coordinates import CoordinateSpace, Screen, as_number, as_point, to_pixels
+import json
+
+from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen
 from ..schema import ActionType, NormalizedAction
+from ._common import action_from_call, frame_for, read_point, unknown
 
-_TYPES = {
-    "click": ActionType.CLICK,
-    "double_click": ActionType.DOUBLE_CLICK,
-    "type": ActionType.TYPE,
-    "keypress": ActionType.KEY,
-    "scroll": ActionType.SCROLL,
-    "drag": ActionType.DRAG,
-    "move": ActionType.MOVE,
-    "wait": ActionType.WAIT,
-    "screenshot": ActionType.SCREENSHOT,
+_BUTTONS = {
+    "right": ActionType.RIGHT_CLICK,
+    "wheel": ActionType.MIDDLE_CLICK,
+    "back": ActionType.BACK,
+    "forward": ActionType.FORWARD,
 }
+_TYPES = {"click": ActionType.CLICK, "keypress": ActionType.KEY}
 
 
-def _named(source: dict, first: str, second: str) -> tuple[float, float] | None:
-    """Both coordinates, or neither."""
-    a, b = as_number(source.get(first)), as_number(source.get(second))
-    return (a, b) if a is not None and b is not None else None
+def parse_openai_responses(
+    payload: dict,
+    screen: Screen,
+    image: Screen | None = None,
+    space: CoordinateSpace = CoordinateSpace.PIXEL,
+    grid: FixedGrid | None = None,
+    resize: Resize | None = None,
+) -> list[NormalizedAction]:
+    """Actions from a Responses API payload.
 
-
-def parse_openai_responses(payload: dict, screen: Screen) -> list[NormalizedAction]:
+    ``image`` is the size of the screenshot that was sent, when it was
+    downscaled from ``screen``. ``space`` applies to plain ``function_call``
+    items, which is how a model without the native tool answers through this
+    API; the native ``computer_call`` is always screenshot pixels.
+    """
+    native = frame_for(screen, CoordinateSpace.PIXEL, image=image)
+    custom = frame_for(screen, space, grid, resize, image)
     actions: list[NormalizedAction] = []
-    for item in payload.get("output", []):
+
+    for item in payload.get("output") or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") == "function_call":
+            actions.append(_function_call(item, custom))
+            continue
         if item.get("type") != "computer_call":
             continue
-        action = item.get("action") or {}
-        name = action.get("type", "")
-        kind = _TYPES.get(name, ActionType.UNKNOWN)
 
-        point = None
-        # Named x and y, or a single field carrying the pair. `float(...)` on a
-        # raw field raised ValueError the moment a model sent a string; a
-        # provider parser that throws turns a model's formatting slip into an
-        # exception the harness reports as infrastructure.
-        raw_point = as_point(action.get("x")) or _named(action, "x", "y")
-        if raw_point:
-            point = to_pixels(raw_point, CoordinateSpace.PIXEL, screen)
-
-        end_point = None
-        path = action.get("path") or []
-        if kind is ActionType.DRAG and len(path) >= 2:
-            start = _named(path[0], "x", "y")
-            finish = _named(path[-1], "x", "y")
-            if start and finish:
-                raw_point = start
-                point = to_pixels(start, CoordinateSpace.PIXEL, screen)
-                end_point = to_pixels(finish, CoordinateSpace.PIXEL, screen)
-
-        metadata = {}
-        if action.get("button"):
-            metadata["button"] = action["button"]
-            if action["button"] == "right" and kind is ActionType.CLICK:
-                kind = ActionType.RIGHT_CLICK
-        if item.get("pending_safety_checks"):
-            # Surfaced rather than swallowed: the API will not accept the next
-            # turn until these are acknowledged, and an agent that silently
-            # acknowledges safety checks is not one you want in a benchmark.
-            metadata["pending_safety_checks"] = item["pending_safety_checks"]
-
-        actions.append(
-            NormalizedAction(
-                type=kind,
-                provider="openai",
-                raw_name=name,
-                call_id=item.get("call_id"),
-                point=point,
-                end_point=end_point,
-                raw_point=raw_point,
-                space=CoordinateSpace.PIXEL,
-                text=action.get("text"),
-                keys=tuple(action.get("keys", ())),
-                scroll=(
-                    (action.get("scroll_x", 0), action.get("scroll_y", 0))
-                    if kind is ActionType.SCROLL
-                    else None
-                ),
-                metadata=metadata,
-            )
-        )
+        batch = item.get("actions")
+        if not isinstance(batch, list):
+            batch = [item["action"]] if item.get("action") else []
+        for index, action in enumerate(batch):
+            extra: dict = {}
+            if len(batch) > 1:
+                extra["action_index"] = index
+            if item.get("pending_safety_checks"):
+                # Surfaced rather than swallowed: the API will not accept the
+                # next turn until these are acknowledged, and an agent that
+                # silently acknowledges safety checks is not one you want in a
+                # benchmark.
+                extra["pending_safety_checks"] = item["pending_safety_checks"]
+            actions.append(_computer_action(action, item.get("call_id"), native, extra))
     return actions
+
+
+def _computer_action(action: object, call_id, frame, extra: dict) -> NormalizedAction:
+    if not isinstance(action, dict):
+        return unknown("openai", "<malformed>", "action is not an object", action=action, **extra)
+    args = dict(action)
+    name = args.pop("type", "") or ""
+    types = dict(_TYPES)
+
+    if name == "click" and args.get("button") in _BUTTONS:
+        types["click"] = _BUTTONS[args["button"]]
+
+    # `keys` on a mouse action are modifiers held during it, not a keypress.
+    if name != "keypress" and "keys" in args:
+        args["modifiers"] = args.pop("keys")
+
+    path = args.get("path")
+    if name == "drag" and isinstance(path, list) and len(path) >= 2:
+        # Documented as {x, y} objects; the official helper also accepts pairs.
+        start, finish = _path_point(path[0]), _path_point(path[-1])
+        if start and finish:
+            args["start_coordinate"], args["end_coordinate"] = list(start), list(finish)
+
+    return action_from_call(
+        name, args, frame, "openai", call_id=call_id, types=types, metadata=extra
+    )
+
+
+def _path_point(item: object):
+    if isinstance(item, dict):
+        return read_point([item.get("x"), item.get("y")])[0]
+    return read_point(item)[0]
+
+
+def _function_call(item: dict, frame) -> NormalizedAction:
+    name = item.get("name") or ""
+    raw = item.get("arguments")
+    if isinstance(raw, str):
+        try:
+            args = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            return unknown("openai", name or "<unnamed>", str(exc), raw_arguments=raw[:500])
+    else:
+        args = raw if raw is not None else {}
+    return action_from_call(name, args, frame, "openai", call_id=item.get("call_id"))

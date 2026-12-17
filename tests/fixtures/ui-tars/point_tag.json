@@ -1,0 +1,30 @@
+{
+  "model": "doubao (hosted UI-TARS; not in the registry)",
+  "source": "https://github.com/bytedance/UI-TARS/blob/main/codes/README.md",
+  "kind": "documentation example",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "note": "The README parses this with model_type=\"doubao\" and factor=1000.",
+  "call": {
+    "parser": "parse_ui_tars",
+    "space": "normalized_1000"
+  },
+  "payload": "Thought: Click the button\nAction: click(point='<point>200 300</point>')",
+  "expect": [
+    {
+      "type": "click",
+      "raw_point": [
+        200,
+        300
+      ],
+      "point": [
+        384,
+        324
+      ]
+    }
+  ],
+  "accessed": "2026-12-17"
+}

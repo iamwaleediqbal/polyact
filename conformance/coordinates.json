@@ -1,7 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "generated_by": "polyact/conformance/generate.py",
-  "note": "Coordinate conformance vectors. polyact is the specification; every consumer is expected to agree with these numbers. `exact` is the conversion before rounding, which is the part a consumer working in floating-point CSS pixels must match. `pixels` is polyact's own contract on top of that: round, then clamp into the screen, because a model that says 1000 on a 0-1000 axis means the far edge and the far edge of a 1920px screen is pixel 1919, not 1920.",
+  "note": "Coordinate conformance vectors. polyact is the specification; every consumer is expected to agree with these numbers. `exact` is the conversion before rounding, which is the part a consumer working in floating-point CSS pixels must match. `pixels` is polyact's own contract on top of that: round, sending an exact half to the even pixel, then clamp into the screen, because a model that says 1000 on a 0-1000 axis means the far edge and the far edge of a 1920px screen is pixel 1919, not 1920.",
   "spaces": {
     "pixel": {
       "polyact": "CoordinateSpace.PIXEL",
@@ -16,16 +16,237 @@
       "rule": "(value / 1000) * dimension",
       "providers": [
         "gemini",
-        "qwen-family grounding checkpoints"
+        "qwen3-vl",
+        "ui-tars 1.0",
+        "fara1.5",
+        "glm-v",
+        "cogagent",
+        "holo2"
+      ]
+    },
+    "normalized_999": {
+      "polyact": "CoordinateSpace.NORMALIZED_999",
+      "rule": "(value / 999) * dimension",
+      "providers": [
+        "mai-ui",
+        "qwen3-vl mobile cookbook"
+      ]
+    },
+    "normalized_1": {
+      "polyact": "CoordinateSpace.NORMALIZED_1",
+      "rule": "value * dimension",
+      "providers": [
+        "aguvis",
+        "showui"
       ]
     },
     "fixed_grid": {
       "polyact": "CoordinateSpace.FIXED_GRID",
       "rule": "(value / grid_dimension) * dimension",
       "providers": [
-        "fara-7b and similar fixed-canvas checkpoints"
+        "any model shown an image of a known, different size: a downscaled screenshot, a fixed canvas"
+      ]
+    },
+    "resized_pixel": {
+      "polyact": "CoordinateSpace.RESIZED_PIXEL",
+      "rule": "(value / resized_dimension) * dimension, where the resized size is smart_resize(height, width, factor, min_pixels, max_pixels)",
+      "providers": [
+        "qwen2.5-vl",
+        "ui-tars-1.5",
+        "opencua",
+        "fara-7b",
+        "holo1",
+        "holo1.5",
+        "jedi"
       ]
     }
+  },
+  "smart_resize": {
+    "rule": [
+      "h = max(factor, round(height / factor) * factor); the same for w",
+      "if h * w > max_pixels: beta = sqrt(height * width / max_pixels); h = floor(height / beta / factor) * factor; the same for w",
+      "else if h * w < min_pixels: beta = sqrt(min_pixels / (height * width)); h = ceil(height * beta / factor) * factor; the same for w"
+    ],
+    "rounding": "round() sends an exact half to the even neighbour, as Python's does. JavaScript's Math.round does not and disagrees on the half cases.",
+    "source": "qwen_vl_utils/vision_process.py in QwenLM/Qwen3-VL; repeated in ui_tars/action_parser.py in bytedance/UI-TARS",
+    "cases": [
+      {
+        "screen": {
+          "width": 1920,
+          "height": 1080
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 3136,
+          "max_pixels": 12845056
+        },
+        "resized": {
+          "width": 1932,
+          "height": 1092
+        },
+        "why": "The common case. Not an identity: each side moves to a multiple of 28."
+      },
+      {
+        "screen": {
+          "width": 1440,
+          "height": 900
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 3136,
+          "max_pixels": 12845056
+        },
+        "resized": {
+          "width": 1428,
+          "height": 896
+        },
+        "why": "Fara-7B's default viewport."
+      },
+      {
+        "screen": {
+          "width": 2560,
+          "height": 1440
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 3136,
+          "max_pixels": 12845056
+        },
+        "resized": {
+          "width": 2548,
+          "height": 1428
+        },
+        "why": "The Qwen2.5-VL cookbook's screenshot."
+      },
+      {
+        "screen": {
+          "width": 1366,
+          "height": 768
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 3136,
+          "max_pixels": 12845056
+        },
+        "resized": {
+          "width": 1372,
+          "height": 756
+        },
+        "why": "Neither side is a multiple of 28."
+      },
+      {
+        "screen": {
+          "width": 1080,
+          "height": 2400
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 3136,
+          "max_pixels": 12845056
+        },
+        "resized": {
+          "width": 1092,
+          "height": 2408
+        },
+        "why": "A phone, taller than it is wide."
+      },
+      {
+        "screen": {
+          "width": 7680,
+          "height": 4320
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 3136,
+          "max_pixels": 12845056
+        },
+        "resized": {
+          "width": 4760,
+          "height": 2688
+        },
+        "why": "Above max_pixels: scaled down, each side floored."
+      },
+      {
+        "screen": {
+          "width": 3840,
+          "height": 2160
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 3136,
+          "max_pixels": 1003520
+        },
+        "resized": {
+          "width": 1316,
+          "height": 728
+        },
+        "why": "A 4K screen under a budget of 1280 tokens."
+      },
+      {
+        "screen": {
+          "width": 200,
+          "height": 160
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 78400,
+          "max_pixels": 12845056
+        },
+        "resized": {
+          "width": 336,
+          "height": 252
+        },
+        "why": "Below min_pixels: scaled up, each side ceiled."
+      },
+      {
+        "screen": {
+          "width": 70,
+          "height": 42
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 3136,
+          "max_pixels": 12845056
+        },
+        "resized": {
+          "width": 56,
+          "height": 56
+        },
+        "why": "Exact halves. 2.5 rounds to 2 and 1.5 rounds to 2: half to even. A port that rounds half up answers 84x56."
+      },
+      {
+        "screen": {
+          "width": 98,
+          "height": 126
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 3136,
+          "max_pixels": 12845056
+        },
+        "resized": {
+          "width": 112,
+          "height": 112
+        },
+        "why": "3.5 rounds to 4 and 4.5 rounds to 4: the other two half cases."
+      },
+      {
+        "screen": {
+          "width": 10,
+          "height": 10
+        },
+        "resize": {
+          "factor": 28,
+          "min_pixels": 3136,
+          "max_pixels": 12845056
+        },
+        "resized": {
+          "width": 56,
+          "height": 56
+        },
+        "why": "Smaller than one factor on both sides: at least one tile."
+      }
+    ]
   },
   "declarations": [
     {
@@ -36,7 +257,42 @@
     {
       "model": "qwen/qwen3-vl-30b-instruct",
       "space": "normalized_1000",
-      "source": "Qwen-family grounding checkpoints are trained on the normalised grid."
+      "source": "The Qwen3-VL computer-use cookbook builds the tool with a 1000x1000 display and divides the answer by 1000."
+    },
+    {
+      "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+      "space": "resized_pixel",
+      "source": "The Qwen2.5-VL computer-use cookbook tells the model the smart-resized size is the screen resolution."
+    },
+    {
+      "model": "ByteDance-Seed/UI-TARS-1.5-7B",
+      "space": "resized_pixel",
+      "source": "UI-TARS README_coordinates.md divides the answer by the smart-resized width and height."
+    },
+    {
+      "model": "bytedance-research/UI-TARS-7B-DPO",
+      "space": "normalized_1000",
+      "source": "UI-TARS README_v1.md: divide each component by 1000."
+    },
+    {
+      "model": "xlangai/OpenCUA-7B",
+      "space": "resized_pixel",
+      "source": "The OpenCUA model card: coordinates are on the smart-resized image."
+    },
+    {
+      "model": "microsoft/Fara-7B",
+      "space": "resized_pixel",
+      "source": "fara_agent.py rescales by viewport / smart-resized size."
+    },
+    {
+      "model": "Tongyi-MAI/MAI-UI-8B",
+      "space": "normalized_999",
+      "source": "mai_naivigation_agent.py sets SCALE_FACTOR = 999."
+    },
+    {
+      "model": "xlangai/Aguvis-7B-720P",
+      "space": "normalized_1",
+      "source": "The Aguvis training data and its OSWorld agent use fractions of the screen."
     },
     {
       "model": "anthropic/claude-sonnet-5",
@@ -118,7 +374,7 @@
         "x": 960,
         "y": 540
       },
-      "why": "Fara-7B answers in its 1428x896 training canvas whatever it was shown.",
+      "why": "A model shown a 1428x896 image of a 1920x1080 screen answers in the image's pixels.",
       "grid": {
         "width": 1428,
         "height": 896,
@@ -284,6 +540,445 @@
         "y": 1
       },
       "why": "Rounds to the origin rather than to a pixel nobody aimed at."
+    },
+    {
+      "space": "normalized_999",
+      "raw": {
+        "x": 999,
+        "y": 999
+      },
+      "screen": {
+        "width": 1920,
+        "height": 1080
+      },
+      "exact": {
+        "x": 1920.0,
+        "y": 1080.0
+      },
+      "pixels": {
+        "x": 1919,
+        "y": 1079
+      },
+      "why": "999 is the far edge here, and it still clamps to the last pixel."
+    },
+    {
+      "space": "normalized_999",
+      "raw": {
+        "x": 447,
+        "y": 81
+      },
+      "screen": {
+        "width": 1080,
+        "height": 2400
+      },
+      "exact": {
+        "x": 483.2432432432433,
+        "y": 194.5945945945946
+      },
+      "pixels": {
+        "x": 483,
+        "y": 195
+      },
+      "why": "The recorded coordinate in the Qwen3-VL mobile cookbook, on a phone screen."
+    },
+    {
+      "space": "normalized_999",
+      "raw": {
+        "x": 500,
+        "y": 500
+      },
+      "screen": {
+        "width": 1920,
+        "height": 1080
+      },
+      "exact": {
+        "x": 960.9609609609611,
+        "y": 540.5405405405406
+      },
+      "pixels": {
+        "x": 961,
+        "y": 541
+      },
+      "why": "Not the middle: 500/999 is past it, by a pixel on this screen."
+    },
+    {
+      "space": "normalized_1",
+      "raw": {
+        "x": 0.378,
+        "y": 0.23
+      },
+      "screen": {
+        "width": 1280,
+        "height": 720
+      },
+      "exact": {
+        "x": 483.84000000000003,
+        "y": 165.6
+      },
+      "pixels": {
+        "x": 484,
+        "y": 166
+      },
+      "why": "A row of the Aguvis training data, on the screen its OSWorld agent assumes."
+    },
+    {
+      "space": "normalized_1",
+      "raw": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "screen": {
+        "width": 1920,
+        "height": 1080
+      },
+      "exact": {
+        "x": 960.0,
+        "y": 540.0
+      },
+      "pixels": {
+        "x": 960,
+        "y": 540
+      },
+      "why": "The middle again, as a fraction."
+    },
+    {
+      "space": "normalized_1",
+      "raw": {
+        "x": 1.0,
+        "y": 1.0
+      },
+      "screen": {
+        "width": 1920,
+        "height": 1080
+      },
+      "exact": {
+        "x": 1920.0,
+        "y": 1080.0
+      },
+      "pixels": {
+        "x": 1919,
+        "y": 1079
+      },
+      "why": "1.0 is the far edge and clamps to the last pixel."
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 966,
+        "y": 546
+      },
+      "screen": {
+        "width": 1920,
+        "height": 1080
+      },
+      "exact": {
+        "x": 960.0,
+        "y": 540.0
+      },
+      "pixels": {
+        "x": 960,
+        "y": 540
+      },
+      "why": "The middle of the 1932x1092 image a 1920x1080 screenshot becomes.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 3136,
+        "max_pixels": 12845056
+      },
+      "resized": {
+        "width": 1932,
+        "height": 1092
+      }
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 197,
+        "y": 525
+      },
+      "screen": {
+        "width": 1920,
+        "height": 1080
+      },
+      "exact": {
+        "x": 195.77639751552795,
+        "y": 519.2307692307693
+      },
+      "pixels": {
+        "x": 196,
+        "y": 519
+      },
+      "why": "The UI-TARS coordinate guide's example answer, with its own pixel budget.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 78400,
+        "max_pixels": 12845056
+      },
+      "resized": {
+        "width": 1932,
+        "height": 1092
+      }
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 1890,
+        "y": 724
+      },
+      "screen": {
+        "width": 2560,
+        "height": 1440
+      },
+      "exact": {
+        "x": 1898.901098901099,
+        "y": 730.0840336134454
+      },
+      "pixels": {
+        "x": 1899,
+        "y": 730
+      },
+      "why": "A recorded Qwen2.5-VL answer. Its cookbook prints the resized size as 2548x1428.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 3136,
+        "max_pixels": 12845056
+      },
+      "resized": {
+        "width": 2548,
+        "height": 1428
+      }
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 714,
+        "y": 448
+      },
+      "screen": {
+        "width": 1440,
+        "height": 900
+      },
+      "exact": {
+        "x": 720.0,
+        "y": 450.0
+      },
+      "pixels": {
+        "x": 720,
+        "y": 450
+      },
+      "why": "Fara-7B at its default viewport, which resizes to the 1428x896 it is known for.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 3136,
+        "max_pixels": 12845056
+      },
+      "resized": {
+        "width": 1428,
+        "height": 896
+      }
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 683,
+        "y": 384
+      },
+      "screen": {
+        "width": 1366,
+        "height": 768
+      },
+      "exact": {
+        "x": 680.0131195335276,
+        "y": 390.0952380952381
+      },
+      "pixels": {
+        "x": 680,
+        "y": 390
+      },
+      "why": "An odd screen: 1366 is not a multiple of 28 and becomes 1372, 768 becomes 756.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 3136,
+        "max_pixels": 12845056
+      },
+      "resized": {
+        "width": 1372,
+        "height": 756
+      }
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 2380,
+        "y": 1344
+      },
+      "screen": {
+        "width": 7680,
+        "height": 4320
+      },
+      "exact": {
+        "x": 3840.0,
+        "y": 2160.0
+      },
+      "pixels": {
+        "x": 3840,
+        "y": 2160
+      },
+      "why": "Above max_pixels. An 8K screenshot is scaled down to 4760x2688 before the model sees it, and the answer is in that image.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 3136,
+        "max_pixels": 12845056
+      },
+      "resized": {
+        "width": 4760,
+        "height": 2688
+      }
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 2380,
+        "y": 1358
+      },
+      "screen": {
+        "width": 7680,
+        "height": 4320
+      },
+      "exact": {
+        "x": 3840.0,
+        "y": 2182.5
+      },
+      "pixels": {
+        "x": 3840,
+        "y": 2182
+      },
+      "why": "y converts to exactly 2182.5. Rounding sends a half to the even pixel, 2182.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 3136,
+        "max_pixels": 12845056
+      },
+      "resized": {
+        "width": 4760,
+        "height": 2688
+      }
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 2380,
+        "y": 42
+      },
+      "screen": {
+        "width": 7680,
+        "height": 4320
+      },
+      "exact": {
+        "x": 3840.0,
+        "y": 67.5
+      },
+      "pixels": {
+        "x": 3840,
+        "y": 68
+      },
+      "why": "y converts to exactly 67.5, and the even pixel is 68. A consumer that rounds half up agrees here and disagrees on the case above.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 3136,
+        "max_pixels": 12845056
+      },
+      "resized": {
+        "width": 4760,
+        "height": 2688
+      }
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 700,
+        "y": 392
+      },
+      "screen": {
+        "width": 3840,
+        "height": 2160
+      },
+      "exact": {
+        "x": 2042.5531914893618,
+        "y": 1163.076923076923
+      },
+      "pixels": {
+        "x": 2043,
+        "y": 1163
+      },
+      "why": "The same 4K screen under a smaller budget is a 1316x728 image. The budget belongs to the checkpoint and changes every coordinate.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 3136,
+        "max_pixels": 1003520
+      },
+      "resized": {
+        "width": 1316,
+        "height": 728
+      }
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 168,
+        "y": 126
+      },
+      "screen": {
+        "width": 200,
+        "height": 160
+      },
+      "exact": {
+        "x": 100.0,
+        "y": 80.0
+      },
+      "pixels": {
+        "x": 100,
+        "y": 80
+      },
+      "why": "Below min_pixels. A small crop is scaled up to 336x252 under UI-TARS's floor of 100 tokens.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 78400,
+        "max_pixels": 12845056
+      },
+      "resized": {
+        "width": 336,
+        "height": 252
+      }
+    },
+    {
+      "space": "resized_pixel",
+      "raw": {
+        "x": 28,
+        "y": 28
+      },
+      "screen": {
+        "width": 70,
+        "height": 42
+      },
+      "exact": {
+        "x": 35.0,
+        "y": 21.0
+      },
+      "pixels": {
+        "x": 35,
+        "y": 21
+      },
+      "why": "Both sides are an exact half of the factor away from two multiples. 70/28 is 2.5 and rounds to 2; 42/28 is 1.5 and also rounds to 2.",
+      "resize": {
+        "factor": 28,
+        "min_pixels": 3136,
+        "max_pixels": 12845056
+      },
+      "resized": {
+        "width": 56,
+        "height": 56
+      }
     }
   ]
 }

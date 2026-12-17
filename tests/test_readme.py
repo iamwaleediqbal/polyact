@@ -58,6 +58,22 @@ def test_the_readme_test_count_is_the_number_of_tests_there_actually_are():
         )
 
 
+def test_the_readme_quickstart_runs_and_says_what_it_claims():
+    # The first Python block in the README is the one a reader copies. It is
+    # run here against whatever `polyact` is installed, so the package job in CI
+    # proves the published wheel does what the front page says it does.
+    readme = (ROOT / "README.md").read_text()
+    block = re.search(r"```python\n(.*?)```", readme, re.DOTALL)
+    assert block, "the README should open with a runnable Python example"
+
+    scope: dict = {}
+    exec(compile(block.group(1), "README.md quickstart", "exec"), scope)  # noqa: S102
+
+    for parse, payload in (("parse_anthropic", "anthropic"), ("parse_gemini", "gemini")):
+        point = scope[parse](scope[payload], scope["screen"])[0].point
+        assert point == (960, 540), f"{parse} landed on {point}"
+
+
 def test_every_test_file_is_where_pytest_will_find_it():
     # `testpaths = ["tests"]` with the default `test_*.py` discovery. A file
     # named otherwise is a suite nobody runs, which looks exactly like a suite

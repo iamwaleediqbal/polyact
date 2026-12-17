@@ -1,0 +1,21 @@
+{
+  "model": "xlangai/OpenCUA-7B",
+  "source": "https://github.com/xlang-ai/OSWorld/blob/main/mm_agents/opencua/prompts.py",
+  "kind": "example in the official system prompt, not a model response",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "```code\ncomputer.terminate(status=\"success\", answer='''text''')\n```",
+  "expect": [
+    {
+      "type": "finish",
+      "text": "text",
+      "metadata": {
+        "status": "success"
+      }
+    }
+  ],
+  "accessed": "2026-12-17"
+}

@@ -1,0 +1,42 @@
+{
+  "model": "gemini-3.8-flash",
+  "source": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/computer-use",
+  "kind": "documentation example",
+  "screen": {
+    "width": 1440,
+    "height": 900
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": {
+    "content": {
+      "parts": [
+        {
+          "function_call": {
+            "name": "type",
+            "args": {
+              "x": 450,
+              "y": 320,
+              "text": "smart fridge touchscreen 2 doors 25 cu ft under $4000",
+              "press_enter": true,
+              "intent": "Type the search query into the Google search box and submit."
+            }
+          }
+        }
+      ]
+    }
+  },
+  "expect": [
+    {
+      "type": "type",
+      "point": [
+        648,
+        288
+      ],
+      "text": "smart fridge touchscreen 2 doors 25 cu ft under $4000",
+      "metadata": {
+        "press_enter": true
+      }
+    }
+  ],
+  "accessed": "2026-12-17"
+}

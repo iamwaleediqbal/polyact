@@ -1,0 +1,47 @@
+{
+  "model": "llama3.2",
+  "source": "https://github.com/ollama/ollama/blob/main/docs/api.md",
+  "kind": "documentation example",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "note": "Not a computer action. It is here for the envelope: Ollama's native endpoint returns `arguments` as an object, with no id. Fields the source elides after `done` are left out.",
+  "call": {
+    "parser": "parse_chat_completions",
+    "space": "pixel"
+  },
+  "payload": {
+    "model": "llama3.2",
+    "created_at": "2024-07-22T20:33:28.123648Z",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "function": {
+            "name": "get_current_weather",
+            "arguments": {
+              "format": "celsius",
+              "location": "Paris, FR"
+            }
+          }
+        }
+      ]
+    },
+    "done_reason": "stop",
+    "done": true
+  },
+  "expect": [
+    {
+      "type": "unknown",
+      "raw_name": "get_current_weather",
+      "metadata": {
+        "format": "celsius",
+        "location": "Paris, FR"
+      }
+    }
+  ],
+  "accessed": "2026-12-17"
+}

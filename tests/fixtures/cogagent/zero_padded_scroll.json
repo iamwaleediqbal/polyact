@@ -1,0 +1,35 @@
+{
+  "model": "cogagent-9b-20241220",
+  "source": "https://github.com/zai-org/CogAgent/blob/main/Action_space_en.md",
+  "kind": "documentation example",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "note": "The source prints the operation alone. The `Grounded Operation:` label the model puts in front of it is added here.",
+  "payload": "Grounded Operation: SCROLL_DOWN(box=[[000,086,999,932]], element_type='Scroll', element_info='Scroll', step_count=5)",
+  "expect": [
+    {
+      "type": "scroll",
+      "point": [
+        959,
+        550
+      ],
+      "scroll": [
+        0,
+        5
+      ],
+      "metadata": {
+        "raw_box": [
+          0,
+          86,
+          999,
+          932
+        ],
+        "scroll_unit": "clicks"
+      }
+    }
+  ],
+  "accessed": "2026-12-17"
+}

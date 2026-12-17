@@ -1,0 +1,42 @@
+{
+  "model": "gemini-3.8-flash",
+  "source": "https://ai.google.dev/gemini-api/docs/computer-use",
+  "kind": "documentation example",
+  "screen": {
+    "width": 1440,
+    "height": 900
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": {
+    "steps": [
+      {
+        "type": "function_call",
+        "name": "click",
+        "arguments": {
+          "x": 60,
+          "y": 100,
+          "safety_decision": {
+            "explanation": "Must check check-box",
+            "decision": "require_confirmation"
+          }
+        }
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "click",
+      "point": [
+        86,
+        90
+      ],
+      "metadata": {
+        "safety_decision": {
+          "explanation": "Must check check-box",
+          "decision": "require_confirmation"
+        }
+      }
+    }
+  ],
+  "accessed": "2026-12-17"
+}

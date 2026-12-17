@@ -1,0 +1,25 @@
+{
+  "model": "Hcompany/Holo1-7B",
+  "source": "https://huggingface.co/Hcompany/Holo1-7B",
+  "kind": "model card expected output",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "Click(352, 348)",
+  "expect": [
+    {
+      "type": "click",
+      "raw_point": [
+        352,
+        348
+      ],
+      "point": [
+        514,
+        516
+      ]
+    }
+  ],
+  "accessed": "2026-12-17"
+}

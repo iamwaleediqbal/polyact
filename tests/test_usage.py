@@ -127,3 +127,14 @@ def test_usage_adds_across_turns():
     )
     assert (total.input_tokens, total.output_tokens, total.calls) == (4, 6, 2)
     assert total.total_tokens == 10
+
+
+def test_an_openai_cache_write_is_read_and_billed_at_the_write_rate():
+    # The shape OpenRouter documents for a cache-creating turn.
+    payload = {"usage": {"prompt_tokens": 1100, "completion_tokens": 50,
+                         "prompt_tokens_details": {"cached_tokens": 0,
+                                                   "cache_write_tokens": 100}}}
+    usage = extract_usage(payload, "openrouter")
+    assert usage.cache_write_tokens == 100
+    assert usage.input_tokens == 1100
+    assert usage.base_rate_input_tokens == 1000

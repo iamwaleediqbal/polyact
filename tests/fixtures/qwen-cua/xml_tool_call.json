@@ -1,0 +1,27 @@
+{
+  "model": "xlangai/Qwen-CUA",
+  "source": "https://huggingface.co/xlangai/Qwen-CUA",
+  "kind": "model card example",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "note": "The card says coordinates use a 0..999 grid and does not print the conversion, so the model is not in the registry and this fixture checks only how the call is read.",
+  "call": {
+    "parser": "parse_xml_tool_calls",
+    "space": "normalized_999"
+  },
+  "payload": "<tool_call>\n<function=computer_use>\n<parameter=action>\nleft_click\n</parameter>\n<parameter=coordinate>\n[500, 420]\n</parameter>\n</function>\n</tool_call>",
+  "expect": [
+    {
+      "type": "click",
+      "raw_name": "left_click",
+      "raw_point": [
+        500,
+        420
+      ]
+    }
+  ],
+  "accessed": "2026-12-17"
+}

@@ -1,0 +1,26 @@
+{
+  "model": "Qwen/Qwen3-VL-30B-A3B-Instruct",
+  "source": "https://github.com/QwenLM/Qwen3-VL/blob/96a8f5947c3e8dd3e01dc3a9fd522cd6eafcc292/cookbooks/computer_use.ipynb",
+  "kind": "recorded cell output in the official notebook",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "<tool_call>\n{\"name\": \"computer_use\", \"arguments\": {\"action\": \"left_click\", \"coordinate\": [537, 336]}}\n</tool_call>",
+  "expect": [
+    {
+      "type": "click",
+      "raw_point": [
+        537,
+        336
+      ],
+      "point": [
+        1031,
+        363
+      ],
+      "space": "normalized_1000"
+    }
+  ],
+  "accessed": "2026-12-17"
+}

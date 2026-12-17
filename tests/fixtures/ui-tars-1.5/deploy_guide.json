@@ -1,0 +1,26 @@
+{
+  "model": "ByteDance-Seed/UI-TARS-1.5-7B",
+  "source": "https://github.com/bytedance/UI-TARS/blob/main/README_deploy.md",
+  "kind": "documented expected output",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "Thought: 我看到Preferences窗口已经打开了，但这里显示的都是系统资源相关的设置。要设置图片的颜色模式，我得先看看左侧的选项列表。嗯，\"Color Management\"这个选项看起来很有希望，应该就是处理颜色管理的地方。让我点击它看看里面有什么选项。\nAction: click(start_box='(177,549)')",
+  "expect": [
+    {
+      "type": "click",
+      "raw_point": [
+        177,
+        549
+      ],
+      "point": [
+        176,
+        543
+      ],
+      "space": "resized_pixel"
+    }
+  ],
+  "accessed": "2026-12-17"
+}

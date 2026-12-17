@@ -1,0 +1,24 @@
+{
+  "model": "Hcompany/Holo2-8B",
+  "source": "https://github.com/hcompai/hai-cookbook/blob/main/holo2/holo_2_localization_huggingface.ipynb",
+  "kind": "recorded cell output",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "{\"x\":552,\"y\":404}",
+  "expect": [
+    {
+      "type": "click",
+      "point": [
+        1060,
+        436
+      ],
+      "metadata": {
+        "implied_action": true
+      }
+    }
+  ],
+  "accessed": "2026-12-17"
+}

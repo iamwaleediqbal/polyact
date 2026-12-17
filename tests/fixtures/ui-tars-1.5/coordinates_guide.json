@@ -1,0 +1,21 @@
+{
+  "model": "ByteDance-Seed/UI-TARS-1.5-7B",
+  "source": "https://github.com/bytedance/UI-TARS/blob/main/README_coordinates.md",
+  "kind": "documentation example",
+  "screen": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screen_note": "The source does not state a screen size. This one was chosen for the test.",
+  "payload": "Thought: xxx\nAction: click(start_box='(197,525)')",
+  "expect": [
+    {
+      "type": "click",
+      "point": [
+        196,
+        519
+      ]
+    }
+  ],
+  "accessed": "2026-12-17"
+}

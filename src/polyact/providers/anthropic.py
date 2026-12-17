@@ -1,104 +1,84 @@
 """Anthropic Messages API computer tool output.
 
-Shape::
+Two shapes. The current ``computer_toolset_20260801`` names the action on the
+block and batches several blocks into one turn::
+
+    {"content": [{"type": "tool_use", "id": "toolu_01", "name": "left_click",
+                  "toolset_name": "computer", "input": {"coordinate": [640, 60]}}]}
+
+The earlier single-tool versions name the tool ``computer`` and put the action
+inside the input::
 
     {"content": [{"type": "tool_use", "id": "toolu_1", "name": "computer",
                   "input": {"action": "left_click", "coordinate": [412, 233]}}]}
 
-Coordinates are screenshot pixels, delivered as a two-element array rather than
-named x/y. ``id`` has to come back as ``tool_use_id`` on the following turn;
-sending an id the API did not issue returns a 400, so it is carried through.
+Coordinates are pixels of the screenshot that was returned to the model,
+delivered as a two-element array. ``id`` has to come back as ``tool_use_id`` on
+the following turn; sending an id the API did not issue returns a 400, so it is
+carried through.
 """
 
 from __future__ import annotations
 
-from ..coordinates import CoordinateSpace, Screen, as_point, to_pixels
+from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen
 from ..schema import ActionType, NormalizedAction
+from ._common import TYPES, action_from_call, frame_for
 
-_TYPES = {
-    "left_click": ActionType.CLICK,
-    "double_click": ActionType.DOUBLE_CLICK,
-    "right_click": ActionType.RIGHT_CLICK,
-    "type": ActionType.TYPE,
-    "key": ActionType.KEY,
-    "scroll": ActionType.SCROLL,
-    "left_click_drag": ActionType.DRAG,
-    "mouse_move": ActionType.MOVE,
-    "wait": ActionType.WAIT,
-    "screenshot": ActionType.SCREENSHOT,
-}
+# Actions whose `text` is something to type or press. On every other action
+# `text` (or `key`, on the 2025 tool versions) is a modifier held during it.
+_TEXT_ACTIONS = {"type", "key", "hold_key"}
 
 
-def parse_anthropic(payload: dict, screen: Screen) -> list[NormalizedAction]:
+def parse_anthropic(
+    payload: dict,
+    screen: Screen,
+    image: Screen | None = None,
+    space: CoordinateSpace = CoordinateSpace.PIXEL,
+    grid: FixedGrid | None = None,
+    resize: Resize | None = None,
+) -> list[NormalizedAction]:
+    """Actions from a Messages API payload.
+
+    ``image`` is the size of the screenshot that was sent, when it was
+    downscaled from ``screen`` — which the documentation asks for on any
+    display above its image limits.
+    """
+    frame = frame_for(screen, space, grid, resize, image)
     actions: list[NormalizedAction] = []
-    for block in payload.get("content", []):
-        if block.get("type") != "tool_use":
+    for block in payload.get("content") or []:
+        if not isinstance(block, dict) or block.get("type") != "tool_use":
             continue
-        data = block.get("input") or {}
-        name = data.get("action", block.get("name", ""))
-        kind = _TYPES.get(name, ActionType.UNKNOWN)
+        name = block.get("name") or ""
+        data = block.get("input")
+        data = dict(data) if isinstance(data, dict) else {}
+        toolset = block.get("toolset_name")
+        extra: dict = {}
 
-        point = raw_point = None
-        # Normally `[412, 233]`. Read through as_point so a model that spelled
-        # its own format wrong — a string, a tuple — is still understood.
-        coordinate = data.get("coordinate")
-        raw_point = as_point(coordinate)
-        if raw_point:
-            point = to_pixels(raw_point, CoordinateSpace.PIXEL, screen)
+        if toolset is not None and toolset != "computer":
+            # Another toolset can reuse a member name — the browser toolset has
+            # its own `screenshot` and `key` — and has its own coordinate frame.
+            # Reading its numbers as screen pixels would be a guess.
+            actions.append(
+                NormalizedAction(
+                    type=ActionType.UNKNOWN,
+                    provider="anthropic",
+                    raw_name=name,
+                    call_id=block.get("id"),
+                    metadata={"toolset_name": toolset, "input": data},
+                )
+            )
+            continue
 
-        end_point = None
-        if data.get("start_coordinate") and coordinate:
-            # left_click_drag reverses the sense: start_coordinate is the
-            # origin and coordinate is the destination.
-            start = as_point(data["start_coordinate"])
-            finish = as_point(coordinate)
-            if start and finish:
-                raw_point = start
-                point = to_pixels(start, CoordinateSpace.PIXEL, screen)
-                end_point = to_pixels(finish, CoordinateSpace.PIXEL, screen)
-
-        keys: tuple[str, ...] = ()
-        if kind is ActionType.KEY and data.get("text"):
-            # Anthropic sends key chords through `text` as xdotool syntax,
-            # eg "ctrl+shift+t". Splitting here means downstream never has to
-            # know which provider used which field for a keypress.
-            keys = tuple(data["text"].split("+"))
+        action = name if toolset == "computer" else data.get("action", name)
+        if isinstance(action, str) and action not in _TEXT_ACTIONS:
+            for field in ("text", "key"):
+                if field in data and TYPES.get(action) not in (None, ActionType.FINISH):
+                    data["modifiers"] = data.pop(field)
+                    break
 
         actions.append(
-            NormalizedAction(
-                type=kind,
-                provider="anthropic",
-                raw_name=name,
-                call_id=block.get("id"),
-                point=point,
-                end_point=end_point,
-                raw_point=raw_point,
-                space=CoordinateSpace.PIXEL,
-                text=data.get("text") if kind is ActionType.TYPE else None,
-                keys=keys,
-                scroll=_scroll(data) if kind is ActionType.SCROLL else None,
-                metadata={k: v for k, v in data.items() if k not in _KNOWN},
+            action_from_call(
+                name, data, frame, "anthropic", call_id=block.get("id"), metadata=extra
             )
         )
     return actions
-
-
-_DIR = {"up": -1, "down": 1, "left": -1, "right": 1}
-_KNOWN = {
-    "action",
-    "coordinate",
-    "start_coordinate",
-    "text",
-    "scroll_amount",
-    "scroll_direction",
-}
-
-
-def _scroll(data: dict) -> tuple[int, int]:
-    amount = int(data.get("scroll_amount", 0) or 0)
-    direction = data.get("scroll_direction")
-    if direction in ("up", "down"):
-        return (0, amount * _DIR[direction])
-    if direction in ("left", "right"):
-        return (amount * _DIR[direction], 0)
-    return (0, 0)

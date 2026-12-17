@@ -1,0 +1,26 @@
+{
+  "model": "xlangai/Aguvis-7B-720P",
+  "source": "https://huggingface.co/datasets/xlangai/aguvis-stage2",
+  "kind": "row of the released training data, which is the target format; not a model response",
+  "screen": {
+    "width": 1280,
+    "height": 720
+  },
+  "screen_note": "The size the Aguvis agent in OSWorld assumes.",
+  "payload": "pyautogui.click(x=0.378, y=0.23)",
+  "expect": [
+    {
+      "type": "click",
+      "raw_point": [
+        0.378,
+        0.23
+      ],
+      "point": [
+        484,
+        166
+      ],
+      "space": "normalized_1"
+    }
+  ],
+  "accessed": "2026-12-17"
+}
