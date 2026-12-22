@@ -6,6 +6,41 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- `TerminationReason.HARNESS_ERROR`. An exception from `step` other than
+  `TransportError` ends the run with this reason. The actions, usage and turn
+  count from before the failure are kept, and `error` holds the exception type
+  and message. A `step` that returns something other than a `TurnResult` ends
+  the same way.
+
+### Changed
+
+- An exception from `step` no longer propagates out of `AgentRunner.run()`.
+  Code that caught one around `run()` now reads `termination_reason` and
+  `error` instead. Cancellation still propagates.
+- `RunResult.ok` is `False` for `HARNESS_ERROR` as well as `TRANSPORT_ERROR`.
+
+### Fixed
+
+- `parse_glm` reads a repeated `<|begin_of_box|>` with no closing token in
+  linear time. 80 kB took 2 seconds.
+- `parse_pyautogui` reads thousands of call lines in linear time. 80 kB took
+  4.5 seconds.
+- `parse_json_actions` reads an unclosed code fence followed by whitespace in
+  linear time. 10 kB took over a second.
+- Doubled braces, `{{"action": "click"}}`, are an `UNKNOWN` action. Before,
+  `parse_xml_tool_calls`, `parse_json_actions` and `parse_glm` raised
+  `TypeError`.
+- An integer of more than 4300 digits no longer raises. Python refuses to read
+  one with a `ValueError` that is not a `JSONDecodeError`.
+- `pyautogui.click(clicks=[2])` no longer raises `TypeError`.
+- `NormalizedAction.to_dict()` always returns something `json.dumps` accepts.
+  A set, bytes, `...` or `NaN` that the model wrote into an argument is kept as
+  its repr.
+
 ## [0.1.1] - 2026-12-17
 
 Found by testing the 0.1.0 wheel from PyPI against inputs its own suite did not
@@ -106,6 +141,7 @@ First release.
   records one real response as a fixture.
 - `py.typed`, so type checkers read the package's annotations.
 
-[Unreleased]: https://github.com/iamwaleediqbal/polyact/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/iamwaleediqbal/polyact/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/iamwaleediqbal/polyact/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/iamwaleediqbal/polyact/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/iamwaleediqbal/polyact/releases/tag/v0.1.0

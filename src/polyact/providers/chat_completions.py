@@ -89,7 +89,7 @@ def parse_chat_completions(
             if isinstance(raw, str):
                 try:
                     args = json.loads(raw) if raw.strip() else {}
-                except (json.JSONDecodeError, RecursionError) as exc:
+                except (ValueError, RecursionError) as exc:
                     actions.append(unknown(provider, name or "<unnamed>", str(exc),
                                            raw_arguments=raw[:500], call_id=call.get("id")))
                     continue

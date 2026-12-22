@@ -184,12 +184,32 @@ def _block(block: str, frame: Frame, provider: str) -> list[NormalizedAction]:
     return _statements(tree, block, frame, provider)
 
 
+def _segment(lines: list[bytes], node: ast.AST) -> str:
+    """The source text of one statement, from lines that were split once.
+
+    ``ast.get_source_segment`` splits the whole source on every call, which
+    made a block of a few thousand calls take seconds. Offsets are in UTF-8
+    bytes, which is why the lines are held as bytes.
+    """
+    first, last = node.lineno - 1, node.end_lineno - 1  # type: ignore[attr-defined]
+    start, end = node.col_offset, node.end_col_offset  # type: ignore[attr-defined]
+    if first == last:
+        chunk = lines[first][start:end]
+    else:
+        chunk = b"".join([lines[first][start:], *lines[first + 1 : last], lines[last][:end]])
+    return chunk.decode("utf-8", errors="replace")
+
+
 def _statements(tree: ast.Module, source: str, frame: Frame, provider: str):
     actions: list[NormalizedAction] = []
+    lines = source.encode("utf-8").splitlines(keepends=True)
     for node in tree.body:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             continue
-        text = ast.get_source_segment(source, node) or ast.unparse(node)
+        try:
+            text = _segment(lines, node)
+        except (AttributeError, IndexError, TypeError):
+            text = ast.unparse(node)
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Name):
             word = node.value.id
             if word in _WORDS:
@@ -248,7 +268,8 @@ def _call(node: ast.Call, text: str, frame: Frame, provider: str) -> NormalizedA
     if target == "pyautogui.click":
         kind = _BUTTON_CLICK.get(str(args.get("button", "")).lower(), kind)
         if kind is ActionType.CLICK:
-            kind = _COUNT_CLICK.get(args.get("clicks"), kind)
+            count = as_number(args.get("clicks"))
+            kind = _COUNT_CLICK.get(count, kind) if count is not None else kind
 
     if target in ("pyautogui.write", "pyautogui.typewrite") and "message" in args:
         args["text"] = args.pop("message")

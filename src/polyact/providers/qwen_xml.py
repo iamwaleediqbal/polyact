@@ -71,7 +71,7 @@ def parse_xml_tool_calls(
 
         try:
             call = json.loads(block)
-        except (json.JSONDecodeError, RecursionError) as exc:
+        except (ValueError, RecursionError) as exc:
             # Fara's reference parser falls back to a Python literal, because
             # the model sometimes writes the object with single quotes.
             try:
@@ -91,7 +91,7 @@ def parse_xml_tool_calls(
         if isinstance(args, str):  # some templates double-encode the arguments
             try:
                 args = json.loads(args)
-            except (json.JSONDecodeError, RecursionError):
+            except (ValueError, RecursionError):
                 pass
         actions.append(
             action_from_call(name if isinstance(name, str) else "", args, frame, provider,
@@ -105,5 +105,5 @@ def _scalar(value: str):
     value = value.strip()
     try:
         return json.loads(value)
-    except (json.JSONDecodeError, RecursionError):
+    except (ValueError, RecursionError):
         return value

@@ -29,7 +29,7 @@ from ..schema import ActionType, NormalizedAction
 from ._common import Frame, action_from_call, unknown
 from ._pycall import quiet_literal
 
-_FENCE = re.compile(r"```(?:\w+)?\s*(.*?)\s*```", re.DOTALL)
+_LANGUAGE = re.compile(r"\w*")
 _CLICK = re.compile(r"\bClick\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)")
 
 
@@ -44,9 +44,7 @@ def parse_json_actions(
 ) -> list[NormalizedAction]:
     frame = Frame(screen, space, grid, resize)
     text = (text or "").strip()
-    fenced = _FENCE.search(text)
-    if fenced:
-        text = fenced.group(1)
+    text = _inside_fence(text)
 
     start, end = text.find("{"), text.rfind("}")
     if start == -1:
@@ -92,6 +90,23 @@ def parse_json_actions(
     return actions
 
 
+def _inside_fence(text: str) -> str:
+    """The body of the first closed code fence, or the text unchanged.
+
+    Found with two string searches. As one lazy pattern with whitespace on both
+    sides of the body, an opening fence followed by 10 kB of blank lines and no
+    closing fence took over a second.
+    """
+    opened = text.find("```")
+    if opened == -1:
+        return text
+    closed = text.find("```", opened + 3)
+    if closed == -1:
+        return text
+    body_start = _LANGUAGE.match(text, opened + 3).end()
+    return text[body_start:closed].strip()
+
+
 def _read(source: str) -> tuple[bool, object]:
     """The value in ``source``, as JSON or as a Python literal.
 
@@ -103,7 +118,7 @@ def _read(source: str) -> tuple[bool, object]:
     for candidate in (source, f"[{source}]"):
         try:
             return True, json.loads(candidate)
-        except (json.JSONDecodeError, RecursionError) as exc:
+        except (ValueError, RecursionError) as exc:
             if candidate is source:
                 reason = str(exc)
         try:

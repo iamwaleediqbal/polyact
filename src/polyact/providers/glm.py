@@ -26,7 +26,7 @@ from ..schema import NormalizedAction
 from ._common import Frame, action_from_call, unknown
 from ._pycall import CallError, parse_call, quiet_literal
 
-_TOKENS = re.compile(r"<\|begin_of_box\|>(.*?)<\|end_of_box\|>", re.DOTALL)
+_BOX_OPEN, _BOX_CLOSE = "<|begin_of_box|>", "<|end_of_box|>"
 # Two small patterns instead of one lazy match with a lookahead, which rescanned
 # the whitespace after every newline and took a second on 40 kB of blank lines.
 _ACTION = re.compile(r"Action[ \t]*:")
@@ -48,10 +48,17 @@ def parse_glm(
     frame = Frame(screen, space, grid, resize)
     text = (text or "").rsplit("</think>", 1)[-1]
 
-    wrapped = _TOKENS.search(text)
+    # Two finds, not a lazy pattern: with the closing token missing, a pattern
+    # rescans the rest of the text from every opening token.
+    wrapped = None
+    opened = text.find(_BOX_OPEN)
+    if opened != -1:
+        closed = text.find(_BOX_CLOSE, opened + len(_BOX_OPEN))
+        if closed != -1:
+            wrapped = text[opened + len(_BOX_OPEN) : closed]
     labels = list(_ACTION.finditer(text))
-    if wrapped:
-        source = wrapped.group(1)
+    if wrapped is not None:
+        source = wrapped
     elif labels:
         source = text[labels[-1].end():]
         following = _NEXT_SECTION.search(source)
@@ -75,7 +82,7 @@ def parse_glm(
     if source.startswith("{"):
         try:
             args = json.loads(source)
-        except (json.JSONDecodeError, RecursionError) as exc:
+        except (ValueError, RecursionError) as exc:
             # The documentation's own history example is a single-quoted dict.
             try:
                 args = quiet_literal(source)

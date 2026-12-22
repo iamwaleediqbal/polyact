@@ -9,12 +9,14 @@ set is :class:`TerminationReason`:
 * it stopped emitting actions and started narrating
 * the provider failed — no evidence about the model at all
 * the environment failed — the browser or desktop refused, not the model
+* the harness failed — the caller's own step raised, not the model
 
 The narration case matters more than it sounds. Weaker checkpoints fall into
 describing what they would do instead of doing it, and without a specific
 termination reason that failure is indistinguishable from a hard task. The last
-two are kept apart because they point at different things to go and fix, and
-only one of them means the attempt should leave the denominator.
+three are kept apart because they point at different things to go and fix. The
+provider and harness failures mean the attempt should leave the denominator;
+the environment failure does not.
 """
 
 from __future__ import annotations
@@ -64,11 +66,16 @@ class RunResult:
         """Whether this run produced evidence about the model at all.
 
         A transport failure is not a low score, it is an absent one, and the
-        difference has to survive all the way to the report.
+        difference has to survive all the way to the report. A harness failure
+        is the same: the attempt stopped because the code around the model
+        broke, and it says nothing about the model.
         """
-        # `!=`, not `is not`: these are str-enum members, and the reason
-        # `coordinates.CoordinateSpace` gives for the same rule applies here.
-        return self.termination_reason != TerminationReason.TRANSPORT_ERROR
+        # `not in` compares with `==`, not `is`: these are str-enum members, and
+        # the reason `coordinates.CoordinateSpace` gives for that rule applies.
+        return self.termination_reason not in (
+            TerminationReason.TRANSPORT_ERROR,
+            TerminationReason.HARNESS_ERROR,
+        )
 
 
 @dataclass
@@ -109,9 +116,19 @@ class AgentRunner:
 
             try:
                 turn = await _maybe_await(self.step(result.actions))
+                if not isinstance(turn, TurnResult):
+                    raise TypeError(f"step returned {type(turn).__name__}, not a TurnResult")
             except TransportError as exc:
                 result.termination_reason = TerminationReason.TRANSPORT_ERROR
                 result.error = str(exc)
+                return result
+            except Exception as exc:  # noqa: BLE001 - any failure in the caller's step
+                # Left to propagate, this took the RunResult with it: the
+                # actions already executed, the tokens already spent and the
+                # turn count were gone, over a bug that had nothing to do with
+                # the model. `execute` has been handled this way from the start.
+                result.termination_reason = TerminationReason.HARNESS_ERROR
+                result.error = f"{type(exc).__name__}: {exc}"
                 return result
 
             result.turns += 1

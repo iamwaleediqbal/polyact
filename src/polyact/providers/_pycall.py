@@ -47,10 +47,18 @@ def quiet_parse(source: str, mode: str = "exec") -> ast.AST:
 
 
 def quiet_literal(source: str) -> Any:
-    """``ast.literal_eval`` of text, with the same warnings held back."""
+    """``ast.literal_eval`` of text, with the same warnings held back.
+
+    Raises ``ValueError`` for ``{{"action": "click"}}``. Doubled braces are what
+    a prompt template's escaping looks like when a model copies it, Python reads
+    them as a set holding a dict, and ``literal_eval`` raises ``TypeError``.
+    """
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return ast.literal_eval(source)
+        try:
+            return ast.literal_eval(source)
+        except TypeError as exc:
+            raise ValueError(str(exc)) from exc
 
 
 def dotted_name(node: ast.AST) -> str | None:
@@ -64,7 +72,10 @@ def dotted_name(node: ast.AST) -> str | None:
 
 def literal(node: ast.AST) -> Any:
     """The value of an argument, if it is a literal. Raises ``ValueError`` if not."""
-    return ast.literal_eval(node)
+    try:
+        return ast.literal_eval(node)
+    except TypeError as exc:  # an unhashable set member or dict key
+        raise ValueError(str(exc)) from exc
 
 
 def parse_call(source: str) -> tuple[str, list[Any], dict[str, Any]]:
@@ -99,8 +110,8 @@ def _value(node: ast.AST) -> Any:
         # trace shows what the model wrote.
         try:
             return ast.unparse(node)
-        except RecursionError:
-            return "<expression nested too deeply>"
+        except (RecursionError, ValueError):
+            return "<expression that cannot be printed>"
 
 
 def _lenient(source: str) -> tuple[str, list[Any], dict[str, Any]]:
