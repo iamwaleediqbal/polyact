@@ -213,7 +213,8 @@ def test_deep_nesting_is_a_model_failure_not_a_memory_error(parser, count):
                 _well_formed(TEXT_PARSERS[parser](prefix + token * count + suffix))
 
 
-REPEATS = ["Memory", '<parameter name="a" ', "\n ", "f(", "x='", "a='b', ", "Action: ", "' ,x"]
+REPEATS = ["Memory", '<parameter name="a" ', "\n ", "f(", "x='", "a='b', ", "Action: ", "' ,x",
+           "<|begin_of_box|>", "pyautogui.click(x=1, y=2)\n", " ", "<tool_call> ", "x;"]
 
 
 @pytest.mark.parametrize("parser", sorted(TEXT_PARSERS))
@@ -225,11 +226,60 @@ def test_a_long_repeated_response_is_read_in_linear_time(parser):
     import time
 
     started = time.perf_counter()
-    for prefix in ("", "Action: click(", "Grounded Operation: CLICK(box="):
+    for prefix in ("", "Action: click(", "Grounded Operation: CLICK(box=", "```python\n"):
         for token in REPEATS:
-            for suffix in ("", ")", "')"):
-                _well_formed(TEXT_PARSERS[parser](prefix + token * 8000 + suffix))
-    assert time.perf_counter() - started < 5
+            for suffix in ("", ")", "')", "x"):
+                text = prefix + token * (40_000 // len(token)) + suffix
+                _well_formed(TEXT_PARSERS[parser](text))
+    assert time.perf_counter() - started < 10
+
+
+@pytest.mark.parametrize("parser", sorted(TEXT_PARSERS))
+def test_doubled_braces_are_a_model_failure_not_a_type_error(parser):
+    # The escaping of a prompt template, copied by the model. Python reads it
+    # as a set holding a dict and raises TypeError.
+    for text in ('{{"action": "left_click", "coordinate": [1, 2]}}',
+                 '<tool_call>{{"name": "computer_use", "arguments": {}}}</tool_call>',
+                 "Action: {{'action_type': 'click'}}", "Action: click(start_box={[1, 2]})",
+                 "Grounded Operation: CLICK(box={{}})", "pyautogui.click({[1]: 2})",
+                 "pyautogui.click(1, 2, clicks=[2])"):
+        _well_formed(TEXT_PARSERS[parser](text))
+
+
+@pytest.mark.parametrize("parser", sorted(TEXT_PARSERS))
+def test_an_integer_too_long_to_read_does_not_raise(parser):
+    # Over 4300 digits json.loads raises ValueError and not JSONDecodeError.
+    digits = "9" * 5000
+    for text in (f'{{"action": "click", "x": {digits}, "y": 1}}',
+                 f'<tool_call>{{"name": "a", "arguments": {{"x": {digits}}}}}</tool_call>',
+                 f'Action: {{"action_type": "click", "x": {digits}}}',
+                 f"pyautogui.click({digits}, 1)",
+                 f"Grounded Operation: CLICK(box=[[{digits},1,2,3]])",
+                 "Grounded Operation: CLICK(box=[0x" + "f" * 6000 + ", x])",
+                 f"Action: click(start_box='({digits},1)')"):
+        _well_formed(TEXT_PARSERS[parser](text))
+    arguments = f'{{"x": {digits}}}'
+    chat = {"choices": [{"message": {"tool_calls": [
+        {"id": "c", "function": {"name": "click", "arguments": arguments}}]}}]}
+    (action,) = parse_chat_completions(chat, SCREEN, space=PIXEL)
+    assert action.type is ActionType.UNKNOWN
+    assert action.metadata["parse_error"]
+    _well_formed(parse_openai_responses({"output": [
+        {"type": "function_call", "name": "click", "arguments": arguments}]}, SCREEN))
+
+
+def test_an_action_can_always_be_written_as_json():
+    # A trace that cannot be saved is lost at the end of the run.
+    values = "a={1}, b=b'x', c=2j, d=..., e=1e400, f={1: (2, 3)}, g=0x" + "f" * 6000
+    actions = parse_pyautogui(f"pyautogui.click({values})", SCREEN)
+    actions += parse_json_actions("{'action': 'click', 'x': 1, 'y': 2, 'z': {1}}", SCREEN,
+                                  space=PIXEL)
+    assert [a.type for a in actions] == [ActionType.CLICK, ActionType.CLICK]
+    for action in actions:
+        json.loads(json.dumps(action.to_dict(), allow_nan=False))
+    metadata = actions[0].to_dict()["metadata"]
+    assert metadata["a"] == "{1}" and metadata["b"] == "b'x'" and metadata["e"] == "inf"
+    assert metadata["f"] == {"1": [2, 3]}
 
 
 # --- response bodies of the wrong shape ----------------------------------------
@@ -376,6 +426,73 @@ async def test_a_plain_function_is_a_valid_execute():
 async def test_a_plain_function_is_a_valid_step():
     result = await AgentRunner(step=lambda _: TurnResult(text="finished", done=True)).run()
     assert result.termination_reason is TerminationReason.COMPLETED
+
+
+async def test_a_bug_in_step_ends_the_run_and_keeps_the_trace():
+    from polyact import Usage
+
+    turns = iter([TurnResult(actions=[_click()], usage=Usage(input_tokens=100, output_tokens=10))])
+
+    async def step(_):
+        try:
+            return next(turns)
+        except StopIteration:
+            raise KeyError("choices") from None
+
+    result = await AgentRunner(step=step).run()
+    assert result.termination_reason is TerminationReason.HARNESS_ERROR
+    assert result.error == "KeyError: 'choices'"
+    # What happened before the failure is still there.
+    assert len(result.actions) == 1
+    assert result.turns == 1
+    assert result.usage.total_tokens == 110
+    # And the attempt says nothing about the model.
+    assert result.ok is False
+
+
+async def test_a_transport_failure_in_step_is_still_a_transport_failure():
+    from polyact import TransportError
+
+    async def step(_):
+        raise TransportError("502 from provider")
+
+    result = await AgentRunner(step=step).run()
+    assert result.termination_reason is TerminationReason.TRANSPORT_ERROR
+    assert result.ok is False
+
+
+async def test_a_step_that_returns_the_wrong_thing_is_a_harness_error():
+    result = await AgentRunner(step=lambda _: None).run()
+    assert result.termination_reason is TerminationReason.HARNESS_ERROR
+    assert result.ok is False
+
+
+async def test_cancelling_a_run_is_not_swallowed():
+    import asyncio
+
+    async def step(_):
+        raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        await AgentRunner(step=step).run()
+
+
+def test_pyautogui_raw_code_is_the_statement_as_written():
+    # Sliced by byte offset from lines split once; a non-ASCII string before
+    # the call is where a character offset would cut in the wrong place.
+    code = ("```python\npyautogui.write('héllo wörld'); pyautogui.click(x=10,\n    y=20)\n"
+            "pyautogui.press('enter')\n```")
+    write, click, press = parse_pyautogui(code, SCREEN)
+    assert write.metadata["raw_code"] == "pyautogui.write('héllo wörld')"
+    assert click.metadata["raw_code"] == "pyautogui.click(x=10,\n    y=20)"
+    assert click.point == (10, 20)
+    assert press.metadata["raw_code"] == "pyautogui.press('enter')"
+
+
+def test_glm_box_tokens_with_no_closing_token_fall_back_to_the_action_label():
+    text = "<|begin_of_box|>Action: left_click(start_box='[500, 500]')"
+    (action,) = parse_glm(text, SCREEN)
+    assert action.point == (960, 540)
 
 
 # --- Gemini usage ---------------------------------------------------------------

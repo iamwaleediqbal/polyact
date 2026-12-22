@@ -117,7 +117,7 @@ def _function_call(item: dict, frame) -> NormalizedAction:
     if isinstance(raw, str):
         try:
             args = json.loads(raw)
-        except (json.JSONDecodeError, RecursionError) as exc:
+        except (ValueError, RecursionError) as exc:
             return unknown("openai", name or "<unnamed>", str(exc), raw_arguments=raw[:500])
     else:
         args = raw if raw is not None else {}

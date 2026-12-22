@@ -17,7 +17,7 @@ import re
 
 from ..coordinates import CoordinateSpace, FixedGrid, Resize, Screen
 from ..schema import NormalizedAction
-from ._common import Frame, action_from_call, unknown
+from ._common import Frame, action_from_call, numbers, unknown
 from ._pycall import CallError, parse_call
 
 _OPERATION = re.compile(r"Grounded Operation:\s*(.*)")
@@ -57,7 +57,7 @@ def parse_cogagent(
         return [unknown(provider, "<unparseable>", str(exc), raw_action=found[-1][:500], **extra)]
 
     if box:
-        keyword["box"] = [int(n) for n in re.findall(r"\d+", box.group(1))]
+        keyword["box"] = numbers(box.group(1))
     if positional:
         extra["positional_arguments"] = positional
     return [action_from_call(name, keyword, frame, provider, metadata=extra)]

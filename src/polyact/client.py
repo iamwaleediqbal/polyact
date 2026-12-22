@@ -12,7 +12,6 @@ comes back as an ordinary result the caller can score.
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 from dataclasses import dataclass
 
@@ -115,7 +114,7 @@ class OpenRouterClient:
                     else:
                         try:
                             payload = response.json()
-                        except json.JSONDecodeError as exc:
+                        except (ValueError, RecursionError) as exc:
                             raise TransportError(f"non-JSON response: {exc}") from exc
                         # OpenRouter reports upstream provider failures inside a
                         # 200 body. Without this check they read as a model that

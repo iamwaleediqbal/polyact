@@ -18,6 +18,7 @@ way; the rule above is what keeps that list at two.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -75,6 +76,33 @@ class TerminationReason(str, Enum):
     # TRANSPORT_ERROR because they point at different things to go and fix: one
     # is the provider, the other is the browser or desktop being driven.
     ENVIRONMENT_ERROR = "environment_error"
+    # The caller's own `step` raised something that was not a transport
+    # failure: a bug in the prompt builder, a parser called with the wrong
+    # arguments, a KeyError on a response field. The model was not at fault and
+    # neither was the provider or the environment, so it gets its own reason.
+    HARNESS_ERROR = "harness_error"
+
+
+def _jsonable(value: Any) -> Any:
+    if value is None or isinstance(value, (bool, str)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else repr(value)
+    if isinstance(value, int):
+        # Past this many bits an integer is over Python's 4300-digit limit and
+        # cannot be printed in decimal at all.
+        return value if value.bit_length() < 14_000 else hex(value)
+    try:
+        if isinstance(value, dict):
+            return {
+                k if isinstance(k, str) else str(_jsonable(k)): _jsonable(v)
+                for k, v in value.items()
+            }
+        if isinstance(value, (list, tuple)):
+            return [_jsonable(item) for item in value]
+        return repr(value)
+    except (RecursionError, ValueError):
+        return f"<{type(value).__name__}>"
 
 
 @dataclass
@@ -95,6 +123,12 @@ class NormalizedAction:
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        """The action as plain JSON types, so a trace can always be written.
+
+        Metadata holds what the model wrote. A model that answers in Python can
+        write a set, bytes or ``...``, which ``json.dumps`` refuses, or ``NaN``,
+        which it writes as something that is not JSON. Those become their repr.
+        """
         return {
             "type": self.type.value,
             "provider": self.provider,
@@ -107,7 +141,7 @@ class NormalizedAction:
             "text": self.text,
             "keys": list(self.keys),
             "scroll": list(self.scroll) if self.scroll else None,
-            "metadata": self.metadata,
+            "metadata": _jsonable(self.metadata),
         }
 
 

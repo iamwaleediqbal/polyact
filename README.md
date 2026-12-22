@@ -309,7 +309,7 @@ result.usage.total_tokens
 result.ok                   # False only if this attempt produced no evidence
 ```
 
-Five outcomes that look identical from outside and must not be collapsed:
+Six outcomes that look identical from outside and must not be collapsed:
 
 | Reason | Means |
 |---|---|
@@ -318,6 +318,7 @@ Five outcomes that look identical from outside and must not be collapsed:
 | `NO_TOOL_CALLS` | it stopped acting and started narrating |
 | `TRANSPORT_ERROR` | it never reached a model |
 | `ENVIRONMENT_ERROR` | the browser or desktop being driven refused |
+| `HARNESS_ERROR` | the caller's own `step` raised something other than a transport failure |
 
 `NO_TOOL_CALLS` earns its own value because weaker checkpoints fail by
 describing what they would do instead of doing it, and without a specific
@@ -328,6 +329,13 @@ different things to go and fix: one is the provider, the other is the thing
 being operated. An exception out of `execute` used to escape `run()` entirely,
 so a single failed click cost the caller the whole trace — no termination
 reason, no usage total, and none of the actions that had already succeeded.
+
+`HARNESS_ERROR` is for a bug in the code around the model: a `KeyError` on a
+response field, a parser called with the wrong arguments, a `step` that returns
+something that is not a `TurnResult`. The run ends, `error` holds the exception
+type and message, and the actions, usage and turn count from before the failure
+are kept. `ok` is `False` for it and for `TRANSPORT_ERROR`, because neither
+attempt says anything about the model. Cancelling the task is not caught.
 
 Both budgets are checked together, so hitting turns and tokens at once reports
 `MAX_TURNS_AND_TOKENS` rather than whichever check happened to run first.
@@ -343,7 +351,7 @@ pip install -e ".[dev]"
 pytest -q
 ```
 
-277 tests, no network. The model call is injected into `AgentRunner` rather than
+296 tests, no network. The model call is injected into `AgentRunner` rather than
 made inside it, which is most of why the suite runs in milliseconds and why the
 budget and termination logic is testable at all.
 
